@@ -1,0 +1,200 @@
+syntax = "proto3";
+
+package reprogate.v1;
+
+option go_package = "github.com/reprogate/reprogate/gen/go/reprogate/v1;reprogatev1";
+
+import "reprogate/v1/report.proto";
+import "reprogate/v1/signal.proto";
+import "reprogate/v1/triage.proto";
+
+// ---------------------------------------------------------------- Rust engine
+// The Rust `engine` binary serves Extractor, TextFeatures, Indexer and Classifier
+// on one gRPC endpoint (Unix socket in all-in-one mode, TCP in compose).
+
+service Extractor {
+  rpc Extract(ExtractRequest) returns (ExtractResponse);
+}
+
+message ExtractRequest {
+  string body = 1;               // untrusted; engine enforces a size cap
+  string title = 2;
+}
+
+message CodeBlock {
+  string lang = 1;
+  string content = 2;
+  uint32 span_start = 3;
+  uint32 span_end = 4;
+}
+
+message ExtractResponse {
+  repeated Reference references = 1;
+  repeated CodeBlock code_blocks = 2;
+  uint32 duration_us = 3;
+  bool truncated = 4;
+}
+
+service TextFeatures {
+  rpc Simhash(SimhashRequest) returns (SimhashResponse);
+  rpc SlopRules(SlopRulesRequest) returns (SlopRulesResponse);
+}
+
+message SimhashRequest { string text = 1; }
+message SimhashResponse { fixed64 simhash = 1; uint32 duration_us = 2; }
+
+message SlopRulesRequest {
+  string title = 1;
+  string body = 2;
+}
+
+message RuleHit {
+  string rule = 1;
+  string description = 2;
+  double weight = 3;             // log-odds contribution
+  uint32 span_start = 4;
+  uint32 span_end = 5;
+}
+
+message SlopRulesResponse {
+  repeated RuleHit hits = 1;
+  repeated Signal signals = 2;
+  uint32 duration_us = 3;
+}
+
+service Indexer {
+  // Build (or load from cache) the symbol/file index for a checked-out worktree.
+  rpc EnsureIndex(EnsureIndexRequest) returns (EnsureIndexResponse);
+  rpc Lookup(LookupRequest) returns (LookupResponse);
+  // Resolve every reference in one call (the T1 hot path).
+  rpc BatchVerify(BatchVerifyRequest) returns (BatchVerifyResponse);
+}
+
+message EnsureIndexRequest {
+  string repo_key = 1;           // stable id for the repo (normalized URL hash)
+  string commit = 2;             // full SHA
+  string worktree_path = 3;      // absolute path; engine only reads inside it
+}
+
+message EnsureIndexResponse {
+  string index_id = 1;           // repo_key@commit
+  bool cache_hit = 2;
+  uint32 files = 3;
+  uint32 symbols = 4;
+  uint32 duration_ms = 5;
+}
+
+message LookupRequest {
+  string index_id = 1;
+  Reference reference = 2;
+}
+
+message LookupResponse {
+  Resolution resolution = 1;
+  uint32 duration_us = 2;
+}
+
+message BatchVerifyRequest {
+  string index_id = 1;
+  repeated Reference references = 2;
+}
+
+message BatchVerifyResponse {
+  repeated Reference references = 1; // same order, resolution filled
+  repeated Signal signals = 2;        // aggregated T1 signals
+  uint32 duration_us = 3;
+}
+
+service Classifier {
+  rpc Score(ScoreRequest) returns (ScoreResponse);
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+}
+
+message ScoreRequest {
+  string title = 1;
+  string body = 2;
+  repeated Reference references = 3; // resolved references give grounding features
+}
+
+message ScoreResponse {
+  double slop_probability = 1;   // 0..1
+  string model = 2;              // "heuristic-v1" or onnx model id+version
+  repeated Signal signals = 3;
+  uint32 duration_us = 4;
+}
+
+message EmbedRequest { string text = 1; }
+message EmbedResponse {
+  repeated float vector = 1;
+  string model = 2;
+  uint32 duration_us = 3;
+}
+
+// ------------------------------------------------------------------ Go services
+
+service RepoCache {
+  rpc Checkout(CheckoutRequest) returns (CheckoutResponse);
+}
+
+message CheckoutRequest {
+  string repo_url = 1;
+  string commit = 2;
+}
+
+message CheckoutResponse {
+  string repo_key = 1;
+  string commit = 2;             // resolved full SHA
+  string worktree_path = 3;
+  bool cache_hit = 4;
+  uint32 clone_ms = 5;           // cold clone/fetch time, reported separately
+  uint32 checkout_ms = 6;
+}
+
+service Triage {
+  rpc Triage(TriageRequest) returns (Verdict);
+}
+
+message TriageRequest {
+  Report report = 1;
+  repeated string enabled_tiers = 2; // empty = defaults
+}
+
+// M2+: implemented by services/sandbox.
+service Sandbox {
+  rpc Reproduce(ReproduceRequest) returns (ReproResult);
+}
+
+message ReproduceRequest {
+  string report_id = 1;
+  string worktree_path = 2;
+  string commit = 3;
+  repeated CodeBlock poc_blocks = 4;
+  string runtime = 5;            // docker | gvisor | firecracker
+  uint32 timeout_ms = 6;
+}
+
+// M2+: implemented by services/llm-router.
+service LlmRouter {
+  rpc Complete(CompleteRequest) returns (CompleteResponse);
+}
+
+message CompleteRequest {
+  string stage = 1;              // selects model + fallback chain from config
+  string system = 2;
+  string user = 3;               // sanitized and delimited by the caller
+  string json_schema = 4;        // structured output contract
+  uint32 max_tokens = 5;
+  uint32 timeout_ms = 6;
+  string tenant_id = 7;
+}
+
+message CompleteResponse {
+  string json = 1;
+  string provider = 2;
+  string model = 3;
+  uint32 input_tokens = 4;
+  uint32 output_tokens = 5;
+  double cost_usd = 6;
+  bool cache_hit = 7;
+  uint32 duration_ms = 8;
+}

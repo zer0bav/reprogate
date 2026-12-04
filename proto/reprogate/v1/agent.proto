@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package reprogate.v1;
+
+option go_package = "github.com/reprogate/reprogate/gen/go/reprogate/v1;reprogatev1";
+
+// Goal-driven agents (TriageAgent, ReproAgent, CriticAgent) all share this contract.
+// An agent loops: plan -> run tool -> update state, until done_condition holds
+// or the budget is exhausted. Every step is recorded for audit.
+
+message Budget {
+  uint32 max_steps = 1;
+  uint32 max_ms = 2;
+  double max_cost_usd = 3;
+}
+
+message Goal {
+  string agent = 1;              // "triage", "repro", "critic"
+  string objective = 2;          // human readable
+  string done_condition = 3;     // machine readable, e.g. "confidence>=0.85 || hard_signal"
+  Budget budget = 4;
+}
+
+enum StepOutcome {
+  STEP_OUTCOME_UNSPECIFIED = 0;
+  STEP_OUTCOME_OK = 1;
+  STEP_OUTCOME_ERROR = 2;
+  STEP_OUTCOME_SKIPPED = 3;      // tool disabled or prerequisites missing
+  STEP_OUTCOME_TIMEOUT = 4;
+}
+
+message AgentStep {
+  uint32 index = 1;
+  string tool = 2;
+  string planner_reason = 3;     // why the planner picked this tool
+  StepOutcome outcome = 4;
+  string error = 5;
+  uint32 duration_us = 6;
+  double cost_usd = 7;
+  repeated string signal_ids = 8;
+  double confidence_after = 9;   // fused confidence after this step
+  string input_digest = 10;      // sha256 of structured input (never raw report text)
+  string output_digest = 11;
+}
+
+enum StopReason {
+  STOP_REASON_UNSPECIFIED = 0;
+  STOP_REASON_GOAL_MET = 1;
+  STOP_REASON_HARD_SIGNAL = 2;
+  STOP_REASON_BUDGET_STEPS = 3;
+  STOP_REASON_BUDGET_TIME = 4;
+  STOP_REASON_BUDGET_COST = 5;
+  STOP_REASON_NO_TOOLS_LEFT = 6;
+  STOP_REASON_CANCELLED = 7;
+}
+
+message AgentTrace {
+  Goal goal = 1;
+  repeated AgentStep steps = 2;
+  StopReason stop_reason = 3;
+  uint32 total_us = 4;
+}

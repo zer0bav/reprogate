@@ -1,0 +1,91 @@
+syntax = "proto3";
+
+package reprogate.v1;
+
+option go_package = "github.com/reprogate/reprogate/gen/go/reprogate/v1;reprogatev1";
+
+import "reprogate/v1/agent.proto";
+import "reprogate/v1/signal.proto";
+
+enum VerdictKind {
+  VERDICT_KIND_UNSPECIFIED = 0;
+  VERDICT_KIND_REPRODUCED = 1;
+  VERDICT_KIND_PLAUSIBLE = 2;
+  VERDICT_KIND_UNFOUNDED = 3;
+  VERDICT_KIND_HALLUCINATED = 4;
+  VERDICT_KIND_DUPLICATE = 5;
+  VERDICT_KIND_OUT_OF_SCOPE = 6;
+  VERDICT_KIND_NEEDS_HUMAN = 7;
+}
+
+message TierLatency {
+  Tier tier = 1;
+  uint32 duration_us = 2;
+}
+
+// Output of T0-T2 (+T3 when enabled).
+message TriageResult {
+  string report_id = 1;
+  repeated Reference references = 2;
+  repeated Signal signals = 3;
+  repeated TierLatency latencies = 4;
+  string simhash = 5;              // hex 64-bit
+  repeated string near_duplicates = 6; // report ids
+}
+
+// Output of an LLM assessment (T3). Structured, schema-validated.
+message Assessment {
+  string model = 1;
+  string provider = 2;
+  VerdictKind suggested = 3;
+  double confidence = 4;
+  repeated string claims_checked = 5;
+  string rationale = 6;            // short, never shown unescaped
+  double cost_usd = 7;
+  uint32 duration_us = 8;
+}
+
+enum ReproStatus {
+  REPRO_STATUS_UNSPECIFIED = 0;
+  REPRO_STATUS_CRASHED = 1;        // sanitizer report / signal matched
+  REPRO_STATUS_NO_CRASH = 2;
+  REPRO_STATUS_BUILD_FAILED = 3;
+  REPRO_STATUS_TIMEOUT = 4;
+  REPRO_STATUS_UNSUPPORTED = 5;
+}
+
+message SanitizerReport {
+  string sanitizer = 1;            // asan, ubsan, msan, tsan
+  string bug_type = 2;             // heap-buffer-overflow, ...
+  repeated string frames = 3;      // top symbolized frames
+  string raw_object_key = 4;
+}
+
+message ReproResult {
+  ReproStatus status = 1;
+  int32 exit_code = 2;
+  int32 signal = 3;
+  repeated SanitizerReport sanitizer_reports = 4;
+  string stdout_tail = 5;
+  string stderr_tail = 6;
+  uint32 build_ms = 7;
+  uint32 run_ms = 8;
+  string runtime = 9;              // docker, gvisor, firecracker
+  string evidence_prefix = 10;
+}
+
+message Verdict {
+  string report_id = 1;
+  VerdictKind kind = 2;
+  double confidence = 3;           // 0..1
+  string summary = 4;              // one paragraph, evidence based
+  repeated Signal signals = 5;
+  repeated Reference references = 6;
+  repeated TierLatency latencies = 7;
+  AgentTrace trace = 8;
+  Assessment assessment = 9;       // optional
+  ReproResult repro = 10;          // optional
+  // Never auto-close: a human always confirms.
+  bool requires_human_confirmation = 11;
+  string engine_version = 12;
+}

@@ -1,0 +1,11 @@
+[package]
+name = "engine"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "reprogate-engine"
+path = "src/main.rs"
+
+[dependencies]

@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["crates/common", "crates/extractor", "crates/indexer", "crates/classifier", "crates/engine"]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+version = "0.1.0"
+
+[workspace.dependencies]
+# Pinned when Agent B starts implementing. Expected: tonic, prost, tonic-build,
+# tokio, regex, tree-sitter + grammars (c, cpp, go, rust, python, javascript),
+# bincode, serde, criterion, ort (optional feature "onnx").
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

@@ -1,0 +1,39 @@
+# ReproGate full stack. M1 runs all-in-one via the CLI; services below are wired in M4.
+name: reprogate
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: reprogate
+      POSTGRES_PASSWORD: reprogate   # dev only
+      POSTGRES_DB: reprogate
+    volumes: [pg:/var/lib/postgresql/data]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: reprogate
+      MINIO_ROOT_PASSWORD: reprogate-dev
+    volumes: [minio:/data]
+
+  nats:
+    image: nats:2-alpine
+    command: ["-js", "-sd", "/data"]
+    volumes: [nats:/data]
+
+  engine:            # Rust: extractor + indexer + classifier + text features
+    build: { context: .., dockerfile: deploy/engine.Dockerfile }
+    command: ["reprogate-engine", "--listen", "0.0.0.0:7001"]
+    volumes: [repos:/var/lib/reprogate/repos:ro, index:/var/lib/reprogate/index]
+
+  # M4:
+  # gateway:    { build: ..., ports: ["8080:8080"] }
+  # intake:     { ... }
+  # repo-cache: { volumes: [repos:/var/lib/reprogate/repos] }
+  # verdict:    { ... }
+  # llm-router: { ... }
+  # sandbox:    { ... }   # needs docker.sock or a runsc/firecracker host; see docs/threat-model.md
+  # notifier:   { ... }
+
+volumes: { pg: {}, minio: {}, nats: {}, repos: {}, index: {} }

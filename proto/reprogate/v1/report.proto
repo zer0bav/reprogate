@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package reprogate.v1;
+
+option go_package = "github.com/reprogate/reprogate/gen/go/reprogate/v1;reprogatev1";
+
+import "google/protobuf/timestamp.proto";
+
+// Where a report came from. All report content is attacker-controlled.
+enum SourceKind {
+  SOURCE_KIND_UNSPECIFIED = 0;
+  SOURCE_KIND_CLI = 1;
+  SOURCE_KIND_GITHUB_PVR = 2;
+  SOURCE_KIND_HACKERONE = 3;
+  SOURCE_KIND_EMAIL = 4;
+  SOURCE_KIND_GENERIC_JSON = 5;
+}
+
+message Source {
+  SourceKind kind = 1;
+  // External identifier (advisory GHSA id, H1 report id, Message-ID, ...).
+  string external_id = 2;
+  string url = 3;
+  // Opaque reporter handle; never trusted for authorization.
+  string reporter = 4;
+}
+
+message Attachment {
+  string name = 1;
+  string media_type = 2;
+  int64 size_bytes = 3;
+  // Inline content for small attachments; large ones live in object storage.
+  bytes content = 4;
+  string object_key = 5;
+  string sha256 = 6;
+}
+
+// The single normalized form every intake path produces.
+message Report {
+  string id = 1;                 // ULID assigned by intake
+  string tenant_id = 2;
+  Source source = 3;
+  string title = 4;
+  string body = 5;               // markdown / plain text, raw and untrusted
+  repeated Attachment attachments = 6;
+  Target target = 7;
+  google.protobuf.Timestamp received_at = 8;
+  string body_sha256 = 9;
+}
+
+// The code the report is about.
+message Target {
+  string repo_url = 1;           // https or ssh git URL, validated by repo-cache
+  string commit = 2;             // full or abbreviated SHA; empty = default branch HEAD
+  string claimed_version = 3;    // version string as stated by the reporter, if any
+}

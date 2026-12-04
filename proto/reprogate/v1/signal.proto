@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package reprogate.v1;
+
+option go_package = "github.com/reprogate/reprogate/gen/go/reprogate/v1;reprogatev1";
+
+// Pipeline tiers, ordered from cheapest to most expensive.
+enum Tier {
+  TIER_UNSPECIFIED = 0;
+  TIER_T0_RULES = 1;
+  TIER_T1_GROUNDING = 2;
+  TIER_T2_MODELS = 3;
+  TIER_T3_LLM = 4;
+  TIER_T4_SANDBOX = 5;
+}
+
+enum ReferenceKind {
+  REFERENCE_KIND_UNSPECIFIED = 0;
+  REFERENCE_KIND_FILE = 1;       // src/lib/foo.c
+  REFERENCE_KIND_SYMBOL = 2;     // Curl_foo(), struct bar
+  REFERENCE_KIND_LINE = 3;       // foo.c:123 or "line 123 of foo.c"
+  REFERENCE_KIND_VERSION = 4;    // 8.11.0
+  REFERENCE_KIND_CVE = 5;
+  REFERENCE_KIND_CWE = 6;
+  REFERENCE_KIND_SIGNATURE = 7;  // claimed function signature / parameter list
+}
+
+// A claim extracted from the report text and (later) checked against source.
+message Reference {
+  ReferenceKind kind = 1;
+  string raw = 2;                // exact text as it appeared in the report
+  string normalized = 3;         // e.g. path relative to repo root, symbol name
+  string file = 4;               // for LINE / SIGNATURE: the file it refers to
+  uint32 line = 5;               // for LINE
+  // Byte span in the report body.
+  uint32 span_start = 6;
+  uint32 span_end = 7;
+  // Filled by the indexer.
+  Resolution resolution = 8;
+}
+
+enum ResolutionStatus {
+  RESOLUTION_STATUS_UNSPECIFIED = 0;
+  RESOLUTION_STATUS_FOUND = 1;
+  RESOLUTION_STATUS_NOT_FOUND = 2;
+  RESOLUTION_STATUS_MISMATCH = 3;   // exists, but claim about it is wrong (line content, signature)
+  RESOLUTION_STATUS_FUZZY = 4;      // close match only (e.g. renamed symbol, off-by-few line)
+  RESOLUTION_STATUS_UNCHECKABLE = 5;// CVE/CWE/version or unsupported language
+  RESOLUTION_STATUS_REJECTED = 6;   // unsafe path (outside worktree, symlink escape)
+}
+
+message Resolution {
+  ResolutionStatus status = 1;
+  string matched_path = 2;
+  uint32 matched_line = 3;
+  string snippet = 4;              // short source excerpt as evidence
+  string note = 5;
+  repeated string candidates = 6;  // nearest matches for FUZZY / NOT_FOUND
+}
+
+message Evidence {
+  string kind = 1;                 // "reference", "rule", "simhash", "model", "sanitizer", "trace"
+  string summary = 2;              // one line, human readable
+  string detail = 3;               // longer text, truncated
+  string object_key = 4;           // large blobs in object storage
+}
+
+// One weighted observation produced by a pipeline tool.
+// value in [-1, 1]: negative = evidence of slop/invalid, positive = evidence of a real issue.
+message Signal {
+  string id = 1;
+  Tier tier = 2;
+  string name = 3;                 // stable name, e.g. "t1.missing_file_ratio"
+  double value = 4;
+  double weight = 5;               // log-odds weight used by fusion
+  // A hard signal ends triage by itself (e.g. exact duplicate, out of scope).
+  bool hard = 6;
+  string hard_verdict = 7;         // VerdictKind name when hard = true
+  repeated Evidence evidence = 8;
+}

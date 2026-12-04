@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Run a heavy build/test command under a global lock so parallel agents never build at once (6 GB RAM cap).
+# Usage: scripts/locked cargo build -p indexer
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+exec flock "$RG_CACHE/build.lock" "$@"
