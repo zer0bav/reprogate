@@ -46,14 +46,14 @@ type Goal struct {
 
 // Signal mirrors reprogate.v1.Signal; converted at the service boundary.
 type Signal struct {
-	ID          string
-	Tier        int
-	Name        string
-	Value       float64 // [-1, 1], negative = slop evidence
-	Weight      float64 // log-odds weight
-	Hard        bool
-	HardVerdict string
-	Evidence    []string
+	ID          string   `json:"id"`
+	Tier        int      `json:"tier"`
+	Name        string   `json:"name"`
+	Value       float64  `json:"value"`  // [-1, 1], negative = slop evidence
+	Weight      float64  `json:"weight"` // log-odds weight
+	Hard        bool     `json:"hard,omitempty"`
+	HardVerdict string   `json:"hard_verdict,omitempty"`
+	Evidence    []string `json:"evidence,omitempty"`
 }
 
 // State is the structured, sanitized working memory shared by tools.
