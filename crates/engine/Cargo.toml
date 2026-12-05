@@ -9,3 +9,10 @@ name = "reprogate-engine"
 path = "src/main.rs"
 
 [dependencies]
+common.workspace = true
+extractor.workspace = true
+indexer.workspace = true
+classifier.workspace = true
+tonic.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true

@@ -5,3 +5,8 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+regex.workspace = true
+serde.workspace = true
+postcard.workspace = true
+tree-sitter.workspace = true
+tree-sitter-c.workspace = true

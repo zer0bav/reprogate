@@ -5,3 +5,8 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+regex.workspace = true
+
+[features]
+# M5: ONNX model via `ort`. Off by default; heuristic-v1 is used without it.
+onnx = []
