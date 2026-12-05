@@ -35,3 +35,10 @@ known curl symbol found, invented symbol NOT_FOUND with candidates; wrong line â
 - warm-index Lookup p95 < 10 ms (aim < 1 ms); BatchVerify of 30 refs p95 < 20 ms
 - Extract p95 < 5 ms per typical report; simhash < 1 ms
 - cold index build time for curl (report it, no target)
+
+## Head start (lead, 2026-12-05, not compiled yet)
+`crates/extractor` is written: `extract()` (files, file:line, "line N of", inline-code symbols and
+signatures, prose calls, struct names, CVE/CWE/version, fenced blocks, ASan frames inside blocks),
+`simhash()`, `slop_rules()` (9 weighted rules + no_repro_steps), with unit tests. First job:
+`scripts/locked cargo test -p extractor` and fix whatever fails, then wire it into the engine
+over gRPC. Note the symbol policy: prose + inline code only, never PoC blocks; libc stoplist.
