@@ -29,6 +29,7 @@ type Checkout struct {
 	WorktreePath string
 	CloneMS      uint32
 	CheckoutMS   uint32
+	CacheHit     bool // worktree already existed
 }
 
 // Pipeline is the TriageAgent factory.
@@ -59,6 +60,7 @@ type Result struct {
 	TotalUS        int64                    `json:"total_us"`
 	CloneMS        uint32                   `json:"clone_ms"`    // network, excluded from tier latency
 	CheckoutMS     uint32                   `json:"checkout_ms"` // worktree prep, excluded too
+	WorktreeHit    bool                     `json:"worktree_cache_hit"`
 	Index          *engineclient.IndexInfo  `json:"index,omitempty"`
 	Simhash        string                   `json:"simhash,omitempty"`
 	NearDuplicates []string                 `json:"near_duplicates,omitempty"`
@@ -167,7 +169,7 @@ func (p *Pipeline) Run(ctx context.Context, r Report, co *Checkout) Result {
 		Trace:         TraceJSON{Goal: tr.Goal, StopReason: tr.StopReason},
 	}
 	if co != nil {
-		res.CloneMS, res.CheckoutMS = co.CloneMS, co.CheckoutMS
+		res.CloneMS, res.CheckoutMS, res.WorktreeHit = co.CloneMS, co.CheckoutMS, co.CacheHit
 	}
 	if refs, ok := st.Facts[FactReferences].([]engineclient.Reference); ok {
 		res.References = refs

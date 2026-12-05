@@ -115,7 +115,7 @@ func cmdTriage(args []string) int {
 			return fail(fmt.Errorf("checkout: %w", err))
 		}
 		co = &triage.Checkout{RepoKey: out.RepoKey, Commit: out.Commit, WorktreePath: out.WorktreePath,
-			CloneMS: out.CloneMS, CheckoutMS: out.CheckoutMS}
+			CloneMS: out.CloneMS, CheckoutMS: out.CheckoutMS, CacheHit: out.CacheHit}
 	}
 
 	var eng ec.Engine
