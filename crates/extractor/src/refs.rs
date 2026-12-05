@@ -63,6 +63,13 @@ static LINE_OF: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .unwrap()
 });
+/// Source links: github.com/o/r/blob/<ref>/lib/x.c#L420 (also GitLab "/-/blob/").
+static BLOB_URL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"https?://[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:-/)?blob/[A-Za-z0-9_.-]+/((?:[A-Za-z0-9_.+-]+/)*[A-Za-z0-9_+-][A-Za-z0-9_.+-]*\.{EXT})(?:#L(\d{{1,7}}))?"
+    ))
+    .unwrap()
+});
 static INLINE_CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"`([^`\n]{1,200})`").unwrap());
 static IDENT_CALL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b([A-Za-z_][A-Za-z0-9_]{2,63})\s*\(").unwrap());
@@ -308,6 +315,28 @@ pub fn extract(title: &str, body: &str) -> Extraction {
                 ),
             );
         }
+        // 2b. source links (the plain path regex skips paths inside URLs)
+        for c in BLOB_URL.captures_iter(text) {
+            let g = c.get(0).unwrap();
+            let file = normalize_path(&c[1]);
+            let (s, e) = span(g.start(), g.end());
+            push(&mut out, mk(RefKind::File, g.as_str(), &file, "", 0, s, e));
+            if let Some(l) = c.get(2) {
+                let line: u32 = l.as_str().parse().unwrap_or(0);
+                push(
+                    &mut out,
+                    mk(
+                        RefKind::Line,
+                        g.as_str(),
+                        &format!("{file}:{line}"),
+                        &file,
+                        line,
+                        s,
+                        e,
+                    ),
+                );
+            }
+        }
         // 3. paths and path:line
         for c in PATH.captures_iter(text) {
             let p = c.get(1).unwrap();
@@ -422,7 +451,113 @@ pub fn extract(title: &str, body: &str) -> Extraction {
             );
         }
     }
+    // 6. Drop the reporter's own artifacts and system headers: they are not
+    //    claims about the project, and counting them as "missing" flags
+    //    genuine reports (bench: a valid CVE report citing its exploit.c).
+    out.references
+        .retain(|r| !is_reporter_artifact(r, body) && !is_system_header(r));
     out
+}
+
+/// libc / POSIX / OS headers: never part of the project tree.
+static SYSTEM_HEADERS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [
+        "assert.h",
+        "ctype.h",
+        "errno.h",
+        "fcntl.h",
+        "float.h",
+        "inttypes.h",
+        "limits.h",
+        "locale.h",
+        "malloc.h",
+        "math.h",
+        "netdb.h",
+        "poll.h",
+        "pthread.h",
+        "setjmp.h",
+        "signal.h",
+        "stdarg.h",
+        "stdbool.h",
+        "stddef.h",
+        "stdint.h",
+        "stdio.h",
+        "stdlib.h",
+        "string.h",
+        "strings.h",
+        "termios.h",
+        "time.h",
+        "unistd.h",
+        "wchar.h",
+        "windows.h",
+        "winsock2.h",
+        "ws2tcpip.h",
+        "dlfcn.h",
+        "dirent.h",
+        "pwd.h",
+        "grp.h",
+        "syslog.h",
+    ]
+    .into_iter()
+    .collect()
+});
+
+fn is_system_header(r: &Reference) -> bool {
+    if !matches!(r.kind, RefKind::File | RefKind::Line) {
+        return false;
+    }
+    let path = if r.kind == RefKind::Line {
+        &r.file
+    } else {
+        &r.normalized
+    };
+    let (dir, base) = path.rsplit_once('/').unwrap_or(("", path));
+    SYSTEM_HEADERS.contains(base)
+        || matches!(
+            dir,
+            "sys" | "netinet" | "arpa" | "linux" | "bits" | "asm" | "openssl"
+        ) && base.ends_with(".h")
+}
+
+/// Bare file names that are almost always the reporter's PoC, not project files.
+static POC_FILE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:exploit|poc|pwn|repro|reproducer|crash|payload|attack|testcase|trigger|fuzz_?input|malicious|evil)[\w.-]*\.[a-z0-9]+$")
+        .unwrap()
+});
+
+/// Ownership wording right next to a mention: "the attached exploit.c",
+/// "the `ATTACK_SPEED` define of the code", "compile poc.c".
+static OWNED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:attached|attachment|my (?:poc|exploit|code|program|script|server|client|test)|(?:the|this|our) (?:poc|exploit|script|reproducer|attached)|of the code|in the code below|compiled?|save (?:it |this )?as)\b")
+        .unwrap()
+});
+
+const OWNED_WINDOW: usize = 48;
+
+fn is_reporter_artifact(r: &Reference, body: &str) -> bool {
+    match r.kind {
+        RefKind::File if !r.normalized.contains('/') && POC_FILE.is_match(&r.normalized) => true,
+        RefKind::File | RefKind::Symbol => {
+            if r.span_end == 0 || r.span_end as usize > body.len() {
+                return false; // title mention or no span
+            }
+            let mut lo = (r.span_start as usize).saturating_sub(OWNED_WINDOW);
+            while !body.is_char_boundary(lo) {
+                lo -= 1;
+            }
+            let mut hi = (r.span_end as usize + OWNED_WINDOW).min(body.len());
+            while !body.is_char_boundary(hi) {
+                hi += 1;
+            }
+            // Same sentence only: do not reach across a full stop or newline.
+            let before = &body[lo..r.span_start as usize];
+            let before = before.rsplit(['.', '\n']).next().unwrap_or(before);
+            let after = &body[r.span_end as usize..hi];
+            let after = after.split(['\n']).next().unwrap_or(after);
+            OWNED.is_match(before) || OWNED.is_match(after)
+        }
+        _ => false,
+    }
 }
 
 fn mk(kind: RefKind, raw: &str, norm: &str, file: &str, line: u32, s: u32, e: u32) -> Reference {
@@ -489,6 +624,49 @@ fn is_project_symbol(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_links() {
+        let ex = extract(
+            "",
+            "located at https://github.com/curl/curl/blob/master/lib/transfer.c#L420.",
+        );
+        let norms: Vec<&str> = ex
+            .references
+            .iter()
+            .map(|r| r.normalized.as_str())
+            .collect();
+        assert!(
+            norms.contains(&"lib/transfer.c") && norms.contains(&"lib/transfer.c:420"),
+            "{norms:?}"
+        );
+    }
+
+    #[test]
+    fn reporter_artifacts_and_system_headers_are_not_claims() {
+        let body = "1. Compile exploit.c and execute the server binary.\n\
+                    Note: feel free to play with the `ATTACK_SPEED` define of the code.\n\
+                    #include <stdio.h>\n#include <sys/socket.h>\n\
+                    The bug is in `Curl_dyn_addn()` in lib/dynbuf.c:120. See also poc.py.";
+        let ex = extract("", body);
+        let norms: Vec<&str> = ex
+            .references
+            .iter()
+            .map(|r| r.normalized.as_str())
+            .collect();
+        for gone in [
+            "exploit.c",
+            "ATTACK_SPEED",
+            "stdio.h",
+            "sys/socket.h",
+            "poc.py",
+        ] {
+            assert!(!norms.contains(&gone), "{gone} kept: {norms:?}");
+        }
+        for kept in ["Curl_dyn_addn", "lib/dynbuf.c", "lib/dynbuf.c:120"] {
+            assert!(norms.contains(&kept), "{kept} dropped: {norms:?}");
+        }
+    }
 
     fn kinds(x: &Extraction, k: RefKind) -> Vec<String> {
         x.references

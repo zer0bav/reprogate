@@ -423,6 +423,7 @@ dependencies = [
 name = "indexer"
 version = "0.1.0"
 dependencies = [
+ "extractor",
  "postcard",
  "regex",
  "serde",

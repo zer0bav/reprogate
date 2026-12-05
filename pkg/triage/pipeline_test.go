@@ -62,6 +62,33 @@ func TestGroundedReportIsNotSlop(t *testing.T) {
 	}
 }
 
+// Strong style rules alone must not end triage with a slop verdict when the
+// source is available: grounding has to run, and here it vindicates the report.
+func TestStyleAloneNeverDecidesSlop(t *testing.T) {
+	f := curlLikeFake()
+	f.Rules = []ec.RuleHit{
+		{Rule: "llm_boilerplate", Weight: -0.5}, {Rule: "hedged_impact", Weight: -0.4},
+		{Rule: "hypothetical_poc", Weight: -0.9}, {Rule: "severity_inflation", Weight: -0.3},
+		{Rule: "no_repro_steps", Weight: -0.7},
+	}
+	f.Refs = []ec.Reference{
+		{Kind: ec.RefSymbol, Raw: "Curl_follow()", Normalized: "Curl_follow"},
+		{Kind: ec.RefLine, Raw: "lib/url.c:120", File: "lib/url.c", Line: 120},
+	}
+	f.Slop = 0.5
+	res := (&Pipeline{Engine: f}).Run(context.Background(), Report{ID: "r5"}, co)
+	ran := false
+	for _, s := range res.Trace.Steps {
+		ran = ran || (s.Tool == "t1_grounding" && s.Outcome == "OK")
+	}
+	if !ran {
+		t.Fatalf("grounding skipped; verdict %s from style alone: %+v", res.Verdict, res.Trace)
+	}
+	if res.Verdict == "hallucinated" {
+		t.Fatalf("report with only real references called hallucinated")
+	}
+}
+
 func TestNoRepoSkipsGrounding(t *testing.T) {
 	res := (&Pipeline{Engine: curlLikeFake()}).Run(context.Background(), Report{ID: "r3"}, nil)
 	for _, s := range res.Trace.Steps {

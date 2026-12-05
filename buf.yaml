@@ -3,5 +3,11 @@ modules:
   - path: proto
 lint:
   use: [STANDARD]
+  # Short service names (Extractor, Indexer, ...) and domain response types
+  # (Verdict, ReproResult) are intentional and shared with the Rust engine.
+  except:
+    - SERVICE_SUFFIX
+    - RPC_RESPONSE_STANDARD_NAME
+    - RPC_REQUEST_RESPONSE_UNIQUE
 breaking:
   use: [FILE]

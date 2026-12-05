@@ -31,20 +31,24 @@ const (
 
 // Config tunes fusion. Zero values are replaced by DefaultConfig.
 type Config struct {
-	// Prior is the starting log-odds that a report is real. Negative because
-	// most incoming reports are invalid (curl reported < 5% valid).
+	// Prior is the starting log-odds that a report is real. 0 by default: the
+	// verdict must rest on this report's evidence. The base rate (most reports
+	// are invalid) belongs in queue ordering, not in a verdict a human reads as
+	// evidence. Bench 2026-12-05: prior -0.5 turned "no code references" alone
+	// into an "unfounded" verdict on a valid CVE report.
 	Prior float64
 	// MinDecide: below this confidence the verdict is needs_human.
 	MinDecide float64
-	// HallucinationShare: when the slop evidence from T1 grounding is at least
-	// this share of all slop evidence, the report is "hallucinated" (invented
-	// files/symbols/lines) rather than merely "unfounded".
-	HallucinationShare float64
+	// MinFabricated: a slop verdict becomes "hallucinated" (rather than merely
+	// "unfounded") when at least this fraction of the report's checkable
+	// references are missing or wrong at the commit. Negative T1 signal values
+	// carry exactly that fraction (t1.missing_refs = -missing/n, ...).
+	MinFabricated float64
 }
 
 // DefaultConfig is the zero-LLM M1 setting. Tuned on bench/, not guessed:
 // revisit after every bench run.
-var DefaultConfig = Config{Prior: -0.5, MinDecide: 0.6, HallucinationShare: 0.5}
+var DefaultConfig = Config{Prior: 0, MinDecide: 0.6, MinFabricated: 0.34}
 
 // Fuser implements agent.Fuser with weighted log-odds.
 type Fuser struct{ Cfg Config }
@@ -54,8 +58,8 @@ func New(c Config) Fuser {
 	if c.MinDecide == 0 {
 		c.MinDecide = DefaultConfig.MinDecide
 	}
-	if c.HallucinationShare == 0 {
-		c.HallucinationShare = DefaultConfig.HallucinationShare
+	if c.MinFabricated == 0 {
+		c.MinFabricated = DefaultConfig.MinFabricated
 	}
 	return Fuser{Cfg: c}
 }
@@ -91,7 +95,7 @@ func (f Fuser) Explain(sigs []agent.Signal) Result {
 	}
 
 	score := f.Cfg.Prior
-	var slopTotal, slopT1 float64
+	var fabricated float64 // fraction of checkable references missing or wrong
 	contribs := make([]Contribution, 0, len(sigs))
 	for _, s := range sigs {
 		lo := clamp(s.Value, -1, 1) * s.Weight
@@ -100,11 +104,8 @@ func (f Fuser) Explain(sigs []agent.Signal) Result {
 		}
 		score += lo
 		contribs = append(contribs, Contribution{Name: s.Name, LogOdds: lo})
-		if lo < 0 {
-			slopTotal += -lo
-			if strings.HasPrefix(s.Name, PrefixT1) {
-				slopT1 += -lo
-			}
+		if s.Value < 0 && strings.HasPrefix(s.Name, PrefixT1) {
+			fabricated += -clamp(s.Value, -1, 0)
 		}
 	}
 	sort.SliceStable(contribs, func(i, j int) bool { return math.Abs(contribs[i].LogOdds) > math.Abs(contribs[j].LogOdds) })
@@ -125,7 +126,7 @@ func (f Fuser) Explain(sigs []agent.Signal) Result {
 	case p >= 0.5:
 		// Without a sandbox reproduction the best a real-looking report gets is plausible.
 		res.Kind = Plausible
-	case slopTotal > 0 && slopT1/slopTotal >= f.Cfg.HallucinationShare:
+	case fabricated >= f.Cfg.MinFabricated:
 		res.Kind = Hallucinated
 	default:
 		res.Kind = Unfounded

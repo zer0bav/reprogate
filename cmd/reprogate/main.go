@@ -120,7 +120,7 @@ func cmdTriage(args []string) int {
 		eng = &ec.Fake{Slop: 0.5}
 	} else {
 		proc, err := ec.Spawn(ctx, ec.SpawnOptions{Bin: *engineBin, RunDir: filepath.Join(*cacheRoot, "run"),
-			IndexCache: filepath.Join(*cacheRoot, "index")})
+			IndexCache: filepath.Join(*cacheRoot, "index"), AllowRoot: filepath.Join(*cacheRoot, "repos")})
 		if err != nil {
 			return fail(err)
 		}

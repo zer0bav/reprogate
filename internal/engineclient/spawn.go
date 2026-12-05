@@ -24,8 +24,11 @@ type SpawnOptions struct {
 	Bin        string        // path to reprogate-engine; "" = look up in PATH
 	RunDir     string        // socket directory (on disk, 0700); "" = $RG_CACHE/run
 	IndexCache string        // passed to the engine as --index-cache
+	AllowRoot  string        // passed as --allow-root: worktrees must live under it
 	Ready      time.Duration // wait for the socket; 0 = 5s
 }
+
+const maxSocketPath = 100
 
 // Spawn starts the engine and waits until its socket exists.
 func Spawn(ctx context.Context, o SpawnOptions) (*Process, error) {
@@ -48,6 +51,18 @@ func Spawn(ctx context.Context, o SpawnOptions) (*Process, error) {
 	if err := os.MkdirAll(runDir, 0o700); err != nil {
 		return nil, err
 	}
+	// sun_path is ~108 bytes: fall back to a short runtime dir for deep paths.
+	// The socket itself is a zero-byte file, so a tmpfs location costs no RAM.
+	if len(filepath.Join(runDir, "engine-0000000000", "engine.sock")) > maxSocketPath {
+		short := os.Getenv("XDG_RUNTIME_DIR")
+		if short == "" {
+			short = os.TempDir()
+		}
+		runDir = filepath.Join(short, "reprogate")
+		if err := os.MkdirAll(runDir, 0o700); err != nil {
+			return nil, err
+		}
+	}
 	dir, err := os.MkdirTemp(runDir, "engine-")
 	if err != nil {
 		return nil, err
@@ -57,6 +72,9 @@ func Spawn(ctx context.Context, o SpawnOptions) (*Process, error) {
 	args := []string{"--uds", sock}
 	if o.IndexCache != "" {
 		args = append(args, "--index-cache", o.IndexCache)
+	}
+	if o.AllowRoot != "" {
+		args = append(args, "--allow-root", o.AllowRoot)
 	}
 	cmd := exec.Command(bin, args...)
 	cmd.Stdout = os.Stderr // engine logs go to our stderr, never stdout (JSON)
@@ -110,8 +128,11 @@ func (p *Process) Close() error {
 	return os.RemoveAll(p.dir)
 }
 
-// Connect returns an Engine bound to the spawned process.
-// TODO(agent G): implement in grpc.go once gen/go exists.
-var Connect = func(ctx context.Context, p *Process) (Engine, error) {
-	return nil, ErrNotWired
+// Connect returns a gRPC Engine bound to the spawned process.
+func Connect(_ context.Context, p *Process) (Engine, error) {
+	sock, err := filepath.Abs(p.Socket)
+	if err != nil {
+		return nil, err
+	}
+	return Dial("unix://" + sock)
 }

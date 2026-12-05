@@ -3,7 +3,6 @@
 //! A claimed path is only ever looked up in the index maps; it is never joined
 //! onto the filesystem. Snippets are read from paths that came from the walk.
 
-use std::collections::HashSet;
 use std::fs;
 
 use crate::{Index, SymKind, Symbol};
@@ -67,7 +66,7 @@ impl Resolution {
     }
 }
 
-const MAX_CANDIDATES: usize = 3;
+use crate::names::MAX_CANDIDATES;
 const MAX_SNIPPET: usize = 160;
 const MAX_CLAIM_LEN: usize = 512;
 
@@ -89,99 +88,6 @@ fn unsafe_path(p: &str) -> Option<&'static str> {
         return Some("home-relative path");
     }
     None
-}
-
-/// Levenshtein distance, giving up once it exceeds `max`.
-fn edit_distance(a: &str, b: &str, max: usize) -> Option<usize> {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    if a.len().abs_diff(b.len()) > max {
-        return None;
-    }
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    let mut cur = vec![0; b.len() + 1];
-    for (i, ca) in a.iter().enumerate() {
-        cur[0] = i + 1;
-        let mut row_min = cur[0];
-        for (j, cb) in b.iter().enumerate() {
-            let cost = usize::from(ca != cb);
-            cur[j + 1] = (prev[j] + cost).min(prev[j + 1] + 1).min(cur[j] + 1);
-            row_min = row_min.min(cur[j + 1]);
-        }
-        if row_min > max {
-            return None;
-        }
-        std::mem::swap(&mut prev, &mut cur);
-    }
-    (prev[b.len()] <= max).then_some(prev[b.len()])
-}
-
-/// Split `Curl_ws_decodeFrame` into lowercase tokens {curl, ws, decode, frame}.
-fn tokens(s: &str) -> HashSet<String> {
-    let mut out = HashSet::new();
-    let mut cur = String::new();
-    let mut prev_lower = false;
-    for c in s.chars() {
-        if c == '_' || c == '-' || c == '.' || c == '/' {
-            if !cur.is_empty() {
-                out.insert(std::mem::take(&mut cur));
-            }
-            prev_lower = false;
-            continue;
-        }
-        if c.is_uppercase() && prev_lower && !cur.is_empty() {
-            out.insert(std::mem::take(&mut cur));
-        }
-        prev_lower = c.is_lowercase() || c.is_ascii_digit();
-        cur.extend(c.to_lowercase());
-    }
-    if !cur.is_empty() {
-        out.insert(cur);
-    }
-    out
-}
-
-fn jaccard(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
-    if a.is_empty() || b.is_empty() {
-        return 0.0;
-    }
-    let inter = a.intersection(b).count();
-    inter as f64 / (a.len() + b.len() - inter) as f64
-}
-
-/// Nearest names: edit distance first, then token overlap.
-fn nearest<'a>(want: &str, names: impl Iterator<Item = &'a str>) -> Vec<String> {
-    let max = (want.chars().count() / 4).max(2);
-    let want_tokens = tokens(want);
-    let want_lower = want.to_lowercase();
-    let mut by_edit: Vec<(usize, &str)> = Vec::new();
-    let mut by_tok: Vec<(f64, &str)> = Vec::new();
-    for n in names {
-        if let Some(d) = edit_distance(&want_lower, &n.to_lowercase(), max) {
-            by_edit.push((d, n));
-        } else {
-            let j = jaccard(&want_tokens, &tokens(n));
-            if j >= 0.5 {
-                by_tok.push((j, n));
-            }
-        }
-    }
-    by_edit.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(b.1)));
-    by_tok.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)));
-    let mut out: Vec<String> = Vec::new();
-    for n in by_edit
-        .iter()
-        .map(|x| x.1)
-        .chain(by_tok.iter().map(|x| x.1))
-    {
-        if !out.iter().any(|o| o == n) {
-            out.push(n.to_string());
-        }
-        if out.len() >= MAX_CANDIDATES {
-            break;
-        }
-    }
-    out
 }
 
 fn kind_rank(k: SymKind) -> u8 {
@@ -317,7 +223,7 @@ impl Index {
         }
         let mut r = Resolution::new(Status::NotFound)
             .note(format!("no file named {base} in the repository"));
-        let near = nearest(base, self.by_basename.keys().map(String::as_str));
+        let near = self.base_names().nearest(base);
         r.candidates = near
             .iter()
             .filter_map(|b| self.by_basename.get(b).and_then(|v| v.first()))
@@ -416,7 +322,7 @@ impl Index {
         let mut r = Resolution::new(Status::NotFound).note(format!(
             "{name} is not defined or used anywhere in the repository"
         ));
-        r.candidates = nearest(name, self.sym_by_name.keys().map(String::as_str));
+        r.candidates = self.sym_names().nearest(name);
         r
     }
 
@@ -457,28 +363,6 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn distance() {
-        assert_eq!(edit_distance("kitten", "sitting", 3), Some(3));
-        assert_eq!(edit_distance("kitten", "sitting", 2), None);
-        assert_eq!(edit_distance("abc", "abc", 0), Some(0));
-    }
-
-    #[test]
-    fn token_split() {
-        let t = tokens("Curl_ws_decodeFrame");
-        for w in ["curl", "ws", "decode", "frame"] {
-            assert!(t.contains(w), "{w}: {t:?}");
-        }
-    }
-
-    #[test]
-    fn overlap() {
-        let a = tokens("Curl_cookie_add_secure");
-        let b = tokens("Curl_cookie_add");
-        assert!((jaccard(&a, &b) - 0.75).abs() < 1e-9);
-    }
 
     #[test]
     fn params() {

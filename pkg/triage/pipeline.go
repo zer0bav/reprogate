@@ -85,6 +85,24 @@ var toolTier = map[string]string{
 	"t0_dedup": "t0", "t0_rules": "t0", "t1_grounding": "t1", "t2_classifier": "t2", "t3_llm": "t3", "t4_sandbox": "t4",
 }
 
+// triageGoal is ConfidenceGoal plus one rule: with a checkout available, a
+// slop verdict (hallucinated/unfounded) is never reached on text style alone;
+// the grounding step must have produced source evidence first. Style rules
+// misfire on genuine reports written with LLM help.
+func triageGoal(tau float64, haveCheckout bool) func(*agent.State) bool {
+	confident := agent.ConfidenceGoal(tau)
+	return func(s *agent.State) bool {
+		if !confident(s) {
+			return false
+		}
+		if haveCheckout && (s.Verdict == verdict.Hallucinated || s.Verdict == verdict.Unfounded) {
+			_, grounded := s.Facts[FactReferences]
+			return grounded
+		}
+		return true
+	}
+}
+
 // Run triages one report. co may be nil (no repo): grounding is then skipped
 // and the verdict leans on text signals only.
 func (p *Pipeline) Run(ctx context.Context, r Report, co *Checkout) Result {
@@ -103,7 +121,7 @@ func (p *Pipeline) Run(ctx context.Context, r Report, co *Checkout) Result {
 		Goal: agent.Goal{
 			Agent:     "triage",
 			Objective: "reach a verdict with confidence >= " + strconv.FormatFloat(tau, 'f', 2, 64) + " at minimum cost",
-			Done:      agent.ConfidenceGoal(tau),
+			Done:      triageGoal(tau, co != nil),
 			Budget:    agent.Budget{MaxSteps: 8, MaxWall: wall},
 		},
 		Planner: agent.CheapestFirstPlanner{},

@@ -10,3 +10,11 @@ serde.workspace = true
 postcard.workspace = true
 tree-sitter.workspace = true
 tree-sitter-c.workspace = true
+
+[dev-dependencies]
+extractor.workspace = true
+
+# std-only harness (criterion is a heavy build on this shared machine).
+[[bench]]
+name = "lookup"
+harness = false

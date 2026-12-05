@@ -15,6 +15,7 @@
 
 mod build;
 mod cache;
+mod names;
 mod resolve;
 
 pub use build::{BuildOptions, build};
@@ -119,6 +120,9 @@ pub struct Index {
     sym_by_name: HashMap<String, Vec<u32>>,
     sym_by_lower: HashMap<String, Vec<u32>>,
     idents: HashSet<String>,
+    /// Built on the first NOT_FOUND lookup: most reports never need it.
+    sym_names: std::sync::OnceLock<names::NameIndex>,
+    base_names: std::sync::OnceLock<names::NameIndex>,
 }
 
 impl Index {
@@ -151,7 +155,20 @@ impl Index {
             sym_by_name,
             sym_by_lower,
             idents,
+            sym_names: std::sync::OnceLock::new(),
+            base_names: std::sync::OnceLock::new(),
         }
+    }
+
+    pub(crate) fn sym_names(&self) -> &names::NameIndex {
+        self.sym_names.get_or_init(|| {
+            names::NameIndex::new(self.data.symbols.iter().map(|s| s.name.as_str()))
+        })
+    }
+
+    pub(crate) fn base_names(&self) -> &names::NameIndex {
+        self.base_names
+            .get_or_init(|| names::NameIndex::new(self.by_basename.keys().map(String::as_str)))
     }
 
     pub fn id(&self) -> String {

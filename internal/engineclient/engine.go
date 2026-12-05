@@ -1,13 +1,10 @@
 package engineclient
 
-import (
-	"context"
-	"errors"
-)
+import "context"
 
 // Engine is what the Go side needs from the Rust reprogate-engine. It uses
 // plain Go types so pipeline code does not depend on generated protobuf code;
-// the gRPC adapter (grpc.go, after `make proto`) converts at the boundary.
+// the gRPC adapter (grpc.go) converts at the boundary.
 type Engine interface {
 	Extract(ctx context.Context, title, body string) (Extraction, error)
 	Simhash(ctx context.Context, text string) (uint64, error)
@@ -17,9 +14,6 @@ type Engine interface {
 	Score(ctx context.Context, title, body string, refs []Reference) (Score, error)
 	Close() error
 }
-
-// ErrNotWired is returned until the gRPC adapter exists.
-var ErrNotWired = errors.New("engine gRPC client not wired yet: run `make proto` and implement grpc.go")
 
 // Reference kinds (mirror reprogate.v1.ReferenceKind without prefix).
 const (
