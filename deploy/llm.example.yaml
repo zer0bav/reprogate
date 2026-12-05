@@ -1,0 +1,24 @@
+# ReproGate LLM router config (used by `reprogate triage --llm-config`).
+# LLMs are optional. Without this file triage runs zero-LLM (T0-T2).
+# API keys are read from the environment variables named here, never from this file.
+budget_usd: 1.00        # hard cap per process run; local models cost 0
+cache_entries: 512      # identical prompts are answered from cache
+
+providers:
+  ollama:
+    type: openai                       # any OpenAI-compatible server
+    base_url: http://127.0.0.1:11434/v1
+    json_mode: schema                  # schema | object | none (fallback for older servers)
+    timeout: 120s
+  anthropic:
+    type: anthropic
+    api_key_env: ANTHROPIC_API_KEY
+    timeout: 60s
+
+stages:
+  # T3: tool-less assessment of the report against the T1 findings.
+  t3_assess:
+    - {provider: ollama, model: qwen3:8b}
+    # Fallback. Set prices (USD per million tokens) from your provider's price list:
+    # with 0 the budget cap cannot count this provider's spend.
+    - {provider: anthropic, model: claude-haiku-5-5, price_in_per_m: 0, price_out_per_m: 0}

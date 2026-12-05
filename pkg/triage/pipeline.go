@@ -7,6 +7,7 @@ import (
 
 	"github.com/reprogate/reprogate/internal/engineclient"
 	"github.com/reprogate/reprogate/pkg/agent"
+	llmrouter "github.com/reprogate/reprogate/services/llm-router"
 	"github.com/reprogate/reprogate/services/verdict"
 )
 
@@ -38,6 +39,9 @@ type Pipeline struct {
 	Wall   time.Duration // budget; 0 = 30s (covers a cold index build)
 	// AddToStore records the report's simhash after triage.
 	AddToStore bool
+	// LLM enables T3 when it has a "t3_assess" stage; nil = zero-LLM.
+	LLM        *llmrouter.Router
+	LLMTimeout time.Duration // per T3 call; 0 = 90s
 }
 
 // Result is the CLI/bench JSON. Field names match the proto Verdict where they overlap.
@@ -57,6 +61,7 @@ type Result struct {
 	Index          *engineclient.IndexInfo  `json:"index,omitempty"`
 	Simhash        string                   `json:"simhash,omitempty"`
 	NearDuplicates []string                 `json:"near_duplicates,omitempty"`
+	LLM            *LLMFact                 `json:"llm,omitempty"`
 	Trace          TraceJSON                `json:"trace"`
 	EngineVersion  string                   `json:"engine_version"`
 }
@@ -115,6 +120,10 @@ func (p *Pipeline) Run(ctx context.Context, r Report, co *Checkout) Result {
 		wall = 30 * time.Second
 	}
 	in := &input{title: r.Title, body: r.Body}
+	llmTimeout := p.LLMTimeout
+	if llmTimeout == 0 {
+		llmTimeout = 90 * time.Second
+	}
 	fuser := verdict.New(p.Fusion)
 
 	a := &agent.Agent{
@@ -131,7 +140,7 @@ func (p *Pipeline) Run(ctx context.Context, r Report, co *Checkout) Result {
 			&rulesTool{eng: p.Engine, in: in},
 			&groundingTool{eng: p.Engine, in: in, checkout: co},
 			&classifierTool{eng: p.Engine, in: in},
-			disabledTool{name: "t3_llm", cost: agent.CostLLM},
+			&llmTool{router: p.LLM, in: in, timeout: llmTimeout},
 			disabledTool{name: "t4_sandbox", cost: agent.CostSandbox},
 		},
 	}
@@ -168,6 +177,9 @@ func (p *Pipeline) Run(ctx context.Context, r Report, co *Checkout) Result {
 	}
 	if ids, ok := st.Facts[FactNearDups].([]string); ok {
 		res.NearDuplicates = ids
+	}
+	if f, ok := st.Facts[FactLLM].(LLMFact); ok {
+		res.LLM = &f
 	}
 	for _, s := range tr.Steps {
 		tier := toolTier[s.Tool]

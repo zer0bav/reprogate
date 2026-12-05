@@ -26,6 +26,7 @@ import (
 
 	ec "github.com/reprogate/reprogate/internal/engineclient"
 	"github.com/reprogate/reprogate/pkg/triage"
+	llmrouter "github.com/reprogate/reprogate/services/llm-router"
 	repocache "github.com/reprogate/reprogate/services/repo-cache"
 )
 
@@ -74,6 +75,7 @@ func cmdTriage(args []string) int {
 	timeout := fs.Duration("timeout", 2*time.Minute, "overall timeout incl. clone")
 	pretty := fs.Bool("pretty", true, "indent JSON output")
 	fakeEngine := fs.Bool("fake-engine", false, "use the in-memory fake engine (development only)")
+	llmConfig := fs.String("llm-config", "", "LLM router YAML (enables T3; see deploy/llm.example.yaml). Empty = zero-LLM")
 	allowPrivate := fs.Bool("allow-private-repo-hosts", false, "allow repo hosts on private networks (internal forges)")
 
 	// Allow flags after the positional argument.
@@ -132,6 +134,15 @@ func cmdTriage(args []string) int {
 	defer eng.Close()
 
 	p := &triage.Pipeline{Engine: eng, Tau: *tau}
+	if *llmConfig != "" {
+		r, err := llmrouter.LoadFile(*llmConfig)
+		if err != nil {
+			return fail(err)
+		}
+		p.LLM = r
+		// T3 may wait on a slow local model: let the agent use the whole --timeout.
+		p.Wall = *timeout
+	}
 	if *dedup {
 		p.Store = &triage.FileStore{Path: filepath.Join(*cacheRoot, "dedup.json")}
 		p.AddToStore = true
@@ -215,7 +226,7 @@ func splitPositional(args []string) (pos, rest []string) {
 
 func takesValue(flagArg string) bool {
 	switch strings.TrimLeft(flagArg, "-") {
-	case "repo", "commit", "title", "engine-bin", "cache", "tau", "timeout":
+	case "repo", "commit", "title", "engine-bin", "cache", "tau", "timeout", "llm-config":
 		return true
 	}
 	return false
