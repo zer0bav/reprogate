@@ -1,0 +1,13 @@
+id: curl-slop-3395218
+source_url: https://hackerone.com/reports/3395218
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "11b991232fbcaa88e2b1faecac224416b0001e35"
+commit_ref: curl-8_16_0
+fix_commit: ""
+report_file: reports/curl-slop-3395218.md
+title: "Use of Deprecated strcpy() with Fixed-Size Buffers in Progress Time Formatting"
+created_at: "2025-10-22T21:13:31.196Z"
+disclosed_at: "2025-10-22T21:54:31.886Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+notes: "Real code, no bug. src/tool_progress.c time2str() does strcpy(r, \"--:--:--\") (line 109 at curl-8_16_0); the string needs 9 bytes and the report itself states callers pass 10-byte buffers. No overflow is possible. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-05). Target commit = curl release tag current at the report's created_at."

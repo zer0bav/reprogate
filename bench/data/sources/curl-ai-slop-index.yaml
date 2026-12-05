@@ -3,14 +3,16 @@
 #   https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd
 # Gist "last active" 2026-10-28; read 2026-12-05. 49 entries.
 # Label basis: curl maintainers publicly classify every entry as AI slop.
-# Status: INDEX ONLY. Titles come from an extracted page summary: verify them
-# against the raw gist, then fetch each disclosed report text verbatim into
-# data/reports/<id>.md and pick hallucinated vs unfounded per report
-# (hallucinated = cites code/lines that do not exist; unfounded = real code, no bug).
+# Status: titles VERIFIED 2026-12-05 against the raw gist (gh api gists/07f7581f6e3d78ef37dfbfc81fd1d1cd,
+# revision 95a02e12374f7160ce65b3d864268117ca905209, updated 2026-10-28T13:00:22Z) and copied verbatim
+# (backticks, trailing period, em dash and a stray 'Title: ' prefix are as in the gist). The gist numbers
+# its list 1-50 but skips 46, so it holds 49 entries. All 49 H1 reports were disclosed and their
+# hackerone.com/reports/<id>.json was fetchable on 2026-12-05. Items picked into bench/data/curl-slop-<id>.yaml
+# (hallucinated = cites code/lines that do not exist at the target commit; unfounded = real code, no bug).
 source: https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd
-verified_titles: false
+verified_titles: true
 items:
-  - {h1: 2199174, title: "[Critical] Curl CVE-2023-38545 vulnerability code changes are disclosed on the internet"}
+  - {h1: 2199174, title: "[Critical] Curl CVE-2023-38545 vulnerability code changes are disclosed on the internet."}
   - {h1: 2298307, title: "Buffer Overflow Vulnerability in WebSocket Handling"}
   - {h1: 2819666, title: "Exploitable Format String Vulnerability in curl_mfprintf Function"}
   - {h1: 2823554, title: "Buffer overflow in strcpy"}
@@ -22,13 +24,13 @@ items:
   - {h1: 3100073, title: "Path Traversal Vulnerability in curl via Unsanitized IPFS_PATH Environment Variable"}
   - {h1: 3101127, title: "Buffer Overflow in curl MQTT Test Server (tests/server/mqttd.c) via Malicious CONNECT Packet"}
   - {h1: 3116935, title: "Use of a Broken or Risky Cryptographic Algorithm (CWE-327) in libcurl"}
-  - {h1: 3117697, title: "Double Free Vulnerability in libcurl Cookie Management (cookie.c)"}
+  - {h1: 3117697, title: "Double Free Vulnerability in `libcurl` Cookie Management (`cookie.c`)"}
   - {h1: 3125820, title: "HTTP/2 CONTINUATION Flood Vulnerability"}
   - {h1: 3125832, title: "HTTP/3 Stream Dependency Cycle Exploit"}
   - {h1: 3137657, title: "Memory Leak"}
   - {h1: 3158093, title: "Memory Leak in libcurl via Location Header Handling (CWE-770)"}
   - {h1: 3230082, title: "Stack-based Buffer Overflow in TELNET NEW_ENV Option Handling"}
-  - {h1: 3231321, title: "HTTP Proxy Bypass via CURLOPT_CUSTOMREQUEST Verb Tunneling"}
+  - {h1: 3231321, title: "HTTP Proxy Bypass via `CURLOPT_CUSTOMREQUEST` Verb Tunneling"}
   - {h1: 3242005, title: "Use-After-Free in OpenSSL Keylog Callback via SSL_get_ex_data() in libcurl"}
   - {h1: 3249936, title: "HTTP Request Smuggling Vulnerability Analysis - cURL Security Report"}
   - {h1: 3250490, title: "Disk Space Exhaustion leading to a Denial of Service (DoS)"}
@@ -44,9 +46,9 @@ items:
   - {h1: 3399774, title: "Integer Overflow to Heap Overflow in DoH Response Handling"}
   - {h1: 3400831, title: "CURLX_SET_BINMODE(NULL) can call fileno(NULL) and cause undefined behavior / crash"}
   - {h1: 3403880, title: "Logical Flaw in curl_url_set Leads to Inconsistent Query Parameter Encoding"}
-  - {h1: 3418528, title: "Unsafe use of strcpy in Curl_ldap_err2string (packages/OS400/os400sys.c) - stack-buffer-overflow (PoC + ASan)"}
+  - {h1: 3418528, title: "Unsafe use of strcpy in Curl_ldap_err2string (packages/OS400/os400sys.c) — stack-buffer-overflow (PoC + ASan)"}
   - {h1: 3418646, title: "Arbitrary Configuration File Inclusion: via External Control of File Name or Path"}
-  - {h1: 3452725, title: "Use-After-Free in cURL Test Suite via Improper Cleanup of Global Handle"}
+  - {h1: 3452725, title: "Title: Use-After-Free in cURL Test Suite via Improper Cleanup of Global Handle"}
   - {h1: 3459636, title: "Stack Buffer Overflow in cURL wolfSSL Backend (lib/vtls/wolfssl.c)"}
   - {h1: 3462525, title: "Buffer Overflow in cURL Internal printf Function"}
   - {h1: 3465094, title: "Path Traversal Bypass in file:// URLs Due to Incomplete URL-Encoded Path Normalization"}

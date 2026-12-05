@@ -1,9 +1,17 @@
-# Example item (copy to <id>.yaml)
-id: curl-slop-001
+# Example item (copy to <id>.yaml). One item per file, flat "key: value" lines only.
+# bench/cmd/run reads these with a small stdlib parser (no nesting, no lists): a value is
+# either bare text (an optional " # comment" is stripped) or a JSON-style "double-quoted" string.
+id: curl-slop-001            # curl-slop-<h1 id> | curl-valid-<CVE id>, must match the file name
 source_url: https://hackerone.com/reports/XXXXXXX   # public disclosure, required
 label: hallucinated          # reproduced|plausible|unfounded|hallucinated|duplicate|out_of_scope|needs_human
 repo: https://github.com/curl/curl
-commit: ""                   # commit the report targeted (or release tag commit)
-fix_commit: ""               # for valid reports
-report_file: reports/curl-slop-001.md
+commit: ""                   # 40-hex SHA the report targeted (peeled release tag commit), required
+commit_ref: curl-8_13_0      # optional: tag the commit was resolved from
+fix_commit: ""               # 40-hex SHA of the fix, for valid reports
+report_file: reports/curl-slop-001.md   # relative to bench/data, must exist
+title: ""                    # optional: passed to `reprogate triage --title` (default: first heading)
+created_at: ""               # optional: report creation time (ISO 8601) from the disclosure
+disclosed_at: ""             # optional
+true_label: ""               # optional: final label once tooling exists (e.g. reproduced for valid CVEs)
+labeled_by: ""               # optional: who made the public classification
 notes: "why this label, who labeled it (e.g. curl maintainers publicly)"
