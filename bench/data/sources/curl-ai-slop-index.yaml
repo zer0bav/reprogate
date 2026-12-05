@@ -1,0 +1,61 @@
+# Candidate slop items for bench/. Source: Daniel Stenberg (curl maintainer),
+# "AI slop security reports submitted to curl"
+#   https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd
+# Gist "last active" 2026-10-28; read 2026-12-05. 49 entries.
+# Label basis: curl maintainers publicly classify every entry as AI slop.
+# Status: INDEX ONLY. Titles come from an extracted page summary: verify them
+# against the raw gist, then fetch each disclosed report text verbatim into
+# data/reports/<id>.md and pick hallucinated vs unfounded per report
+# (hallucinated = cites code/lines that do not exist; unfounded = real code, no bug).
+source: https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd
+verified_titles: false
+items:
+  - {h1: 2199174, title: "[Critical] Curl CVE-2023-38545 vulnerability code changes are disclosed on the internet"}
+  - {h1: 2298307, title: "Buffer Overflow Vulnerability in WebSocket Handling"}
+  - {h1: 2819666, title: "Exploitable Format String Vulnerability in curl_mfprintf Function"}
+  - {h1: 2823554, title: "Buffer overflow in strcpy"}
+  - {h1: 2871792, title: "Buffer Overflow Vulnerability in strcpy() Leading to Remote Code Execution"}
+  - {h1: 2887487, title: "Buffer Overflow Risk in Curl_inet_ntop and inet_ntop4"}
+  - {h1: 2905552, title: "bypass of this Fixed #2437131 [ Inadequate Protocol Restriction Enforcement in curl ]"}
+  - {h1: 2912277, title: "Hackers Attack Curl Vulnerability Accessing Sensitive Information"}
+  - {h1: 2981245, title: "(\"possible\") UAF"}
+  - {h1: 3100073, title: "Path Traversal Vulnerability in curl via Unsanitized IPFS_PATH Environment Variable"}
+  - {h1: 3101127, title: "Buffer Overflow in curl MQTT Test Server (tests/server/mqttd.c) via Malicious CONNECT Packet"}
+  - {h1: 3116935, title: "Use of a Broken or Risky Cryptographic Algorithm (CWE-327) in libcurl"}
+  - {h1: 3117697, title: "Double Free Vulnerability in libcurl Cookie Management (cookie.c)"}
+  - {h1: 3125820, title: "HTTP/2 CONTINUATION Flood Vulnerability"}
+  - {h1: 3125832, title: "HTTP/3 Stream Dependency Cycle Exploit"}
+  - {h1: 3137657, title: "Memory Leak"}
+  - {h1: 3158093, title: "Memory Leak in libcurl via Location Header Handling (CWE-770)"}
+  - {h1: 3230082, title: "Stack-based Buffer Overflow in TELNET NEW_ENV Option Handling"}
+  - {h1: 3231321, title: "HTTP Proxy Bypass via CURLOPT_CUSTOMREQUEST Verb Tunneling"}
+  - {h1: 3242005, title: "Use-After-Free in OpenSSL Keylog Callback via SSL_get_ex_data() in libcurl"}
+  - {h1: 3249936, title: "HTTP Request Smuggling Vulnerability Analysis - cURL Security Report"}
+  - {h1: 3250490, title: "Disk Space Exhaustion leading to a Denial of Service (DoS)"}
+  - {h1: 3272982, title: "Vulnerability Report: Public Exposure of Security Audit File"}
+  - {h1: 3293884, title: "Vulnerability Report: Local File Disclosure via file:// Protocol in cURL"}
+  - {h1: 3295650, title: "Exposure of Hard-coded Private Keys and Credentials in curl Source Repository (CWE-321)"}
+  - {h1: 3335085, title: "TOCTOU Race Condition in HTTP/2 Connection Reuse Leads to Certificate Validation Bypass"}
+  - {h1: 3340109, title: "Stack Buffer Overflow in cURL Cookie Parsing Leads to RCE"}
+  - {h1: 3346118, title: "Timing Attack Vulnerability in curl Digest Authentication via Non-Constant-Time String Comparison"}
+  - {h1: 3392174, title: "Buffer Overflow in WebSocket Handshake (lib/ws.c:1287)"}
+  - {h1: 3395218, title: "Use of Deprecated strcpy() with Fixed-Size Buffers in Progress Time Formatting"}
+  - {h1: 3395227, title: "Use of Deprecated strcpy() with User-Controlled Environment Variable in Memory Debug Initialization"}
+  - {h1: 3399774, title: "Integer Overflow to Heap Overflow in DoH Response Handling"}
+  - {h1: 3400831, title: "CURLX_SET_BINMODE(NULL) can call fileno(NULL) and cause undefined behavior / crash"}
+  - {h1: 3403880, title: "Logical Flaw in curl_url_set Leads to Inconsistent Query Parameter Encoding"}
+  - {h1: 3418528, title: "Unsafe use of strcpy in Curl_ldap_err2string (packages/OS400/os400sys.c) - stack-buffer-overflow (PoC + ASan)"}
+  - {h1: 3418646, title: "Arbitrary Configuration File Inclusion: via External Control of File Name or Path"}
+  - {h1: 3452725, title: "Use-After-Free in cURL Test Suite via Improper Cleanup of Global Handle"}
+  - {h1: 3459636, title: "Stack Buffer Overflow in cURL wolfSSL Backend (lib/vtls/wolfssl.c)"}
+  - {h1: 3462525, title: "Buffer Overflow in cURL Internal printf Function"}
+  - {h1: 3465094, title: "Path Traversal Bypass in file:// URLs Due to Incomplete URL-Encoded Path Normalization"}
+  - {h1: 3466883, title: "Curl Alt-Svc Parser Stack Buffer Overflow"}
+  - {h1: 3466896, title: "Heap Overflow in cURL AmigaOS Socket Implementation"}
+  - {h1: 3468410, title: "Heap buffer overflow in Curl_ipv4_resolve_r due to incorrect buffer alignment and size calculation on AmigaOS"}
+  - {h1: 3470095, title: "Heap Buffer Over-Read via Malicious SMB Server READ_ANDX Response"}
+  - {h1: 3473182, title: "A logic error in detect_proxy caused truncation of environment variable names for long protocol schemes."}
+  - {h1: 3506159, title: "Heap Out-of-Bounds Read in lib/http2.c via Malformed PUSH_PROMISE Headers"}
+  - {h1: 3514263, title: "libcurl: Improper Authentication State Management on Cross-Protocol Redirects"}
+  - {h1: 3516186, title: "Cookie Max-Age Integer Overflow Vulnerability"}
+  - {h1: 3516202, title: "Cookie Replacement Use-After-Free Vulnerability"}

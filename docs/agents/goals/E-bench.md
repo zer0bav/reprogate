@@ -22,3 +22,9 @@ scripts/locked go vet ./bench/...
 go run ./bench/cmd/run --validate        # schema + every item has source_url, report file exists
 go run ./bench/cmd/run                   # full table (needs Agent B + G)
 ```
+
+## Head start (lead, 2026-12-05)
+`bench/data/sources/curl-ai-slop-index.yaml`: all 49 curl AI-slop H1 report ids from bagder's gist.
+Titles are unverified (extracted summary): verify against the raw gist first. Still needed: verbatim
+report texts, target commits (report date → curl release tag commit), and the valid side (curl
+`docs/vuln.json` / curl.se/docs/security.html entries with H1 links + fixing commits).
