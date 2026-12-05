@@ -23,6 +23,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	ec "github.com/reprogate/reprogate/internal/engineclient"
 	"github.com/reprogate/reprogate/pkg/triage"
@@ -195,7 +196,11 @@ func firstHeading(body string) string {
 		if t := strings.TrimSpace(line); strings.HasPrefix(t, "#") {
 			t = strings.TrimSpace(strings.TrimLeft(t, "#"))
 			if len(t) > 200 {
-				t = t[:200]
+				cut := 200
+				for cut > 0 && !utf8.RuneStart(t[cut]) {
+					cut--
+				}
+				t = t[:cut]
 			}
 			return t
 		}

@@ -26,9 +26,15 @@ type RepoURL struct {
 	Clone string
 }
 
-// Key is a stable cache key for the repo.
+// Key is a stable cache key for the repo. A non-default port is part of the
+// identity: whoever runs a server on host:8443 must not fill the cache entry
+// that host:443 later reads.
 func (r RepoURL) Key() string {
-	sum := sha256.Sum256([]byte(r.Scheme + "://" + r.Host + r.Path))
+	host := r.Host
+	if r.Port != "" {
+		host = net.JoinHostPort(r.Host, r.Port)
+	}
+	sum := sha256.Sum256([]byte(r.Scheme + "://" + host + r.Path))
 	return hex.EncodeToString(sum[:8])
 }
 

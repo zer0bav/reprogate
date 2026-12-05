@@ -71,7 +71,7 @@ What this shows:
 | symbol lookup, found | 0.17 µs | 0.28 µs | `cargo bench -p indexer` |
 | symbol lookup, not found + nearest candidates | 156 µs | 170 µs | 〃 |
 | line check (reads the file) | 11 µs | 12 µs | 〃 |
-| 30-reference batch (10 invented) | 1.7 ms | 1.8 ms | 〃 |
+| 30-reference batch (10 invented) | 2.0 ms | 2.5 ms | 〃 |
 | extract references from a report | 20 µs | 22 µs | 〃 |
 | index load from disk cache | 12.8 ms | 15.7 ms | 〃 |
 | cold index build, curl | 1.1 s | n/a | 〃 |

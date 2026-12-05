@@ -90,6 +90,20 @@ fn unsafe_path(p: &str) -> Option<&'static str> {
     None
 }
 
+/// Number of trailing `/`-separated components of `path` equal to the
+/// trailing components of `comps`.
+fn trailing_match(path: &str, comps: &[&str]) -> usize {
+    let mut n = 0;
+    let mut it = path.rsplit('/');
+    for c in comps.iter().rev() {
+        match it.next() {
+            Some(p) if p == *c => n += 1,
+            _ => break,
+        }
+    }
+    n
+}
+
 fn kind_rank(k: SymKind) -> u8 {
     match k {
         SymKind::Function => 0,
@@ -187,20 +201,28 @@ impl Index {
             .get(*base)
             .map(Vec::as_slice)
             .unwrap_or(&[]);
-        // Longest suffix of the claimed path that matches real files.
-        for k in 0..comps.len() {
-            let suffix = comps[k..].join("/");
-            let hits: Vec<&str> = same_base
-                .iter()
-                .map(|&i| self.path_of(i))
-                .filter(|path| *path == suffix || path.ends_with(&format!("/{suffix}")))
-                .collect();
-            if hits.is_empty() {
-                continue;
+        // Longest suffix of the claimed path that matches real files, in one
+        // pass: count the trailing components each same-named file shares
+        // with the claim (O(files x shared depth), no allocation per file).
+        let mut best = 0usize;
+        let mut hits: Vec<&str> = Vec::new();
+        for &i in same_base {
+            let path = self.path_of(i);
+            let m = trailing_match(path, &comps);
+            if m > best {
+                best = m;
+                hits.clear();
             }
+            if m == best && m > 0 {
+                hits.push(path);
+            }
+        }
+        if best > 0 {
+            let k = comps.len() - best;
+            let suffix = comps[k..].join("/");
             let dirs_claimed = comps.len() > 1;
             let whole = k == 0;
-            let status = if whole || (comps.len() - k) >= 2 || !dirs_claimed {
+            let status = if whole || best >= 2 || !dirs_claimed {
                 Status::Found
             } else {
                 Status::Fuzzy

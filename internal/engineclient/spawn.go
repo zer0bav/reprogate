@@ -30,6 +30,10 @@ type SpawnOptions struct {
 
 const maxSocketPath = 100
 
+// ErrInsecureRunDir is returned when the socket directory is not a real
+// directory owned by us with no group/other access.
+var ErrInsecureRunDir = errors.New("insecure engine run dir")
+
 // Spawn starts the engine and waits until its socket exists.
 func Spawn(ctx context.Context, o SpawnOptions) (*Process, error) {
 	bin := o.Bin
@@ -48,7 +52,7 @@ func Spawn(ctx context.Context, o SpawnOptions) (*Process, error) {
 		}
 		runDir = filepath.Join(base, "run")
 	}
-	if err := os.MkdirAll(runDir, 0o700); err != nil {
+	if err := secureDir(runDir); err != nil {
 		return nil, err
 	}
 	// sun_path is ~108 bytes: fall back to a short runtime dir for deep paths.
@@ -59,7 +63,7 @@ func Spawn(ctx context.Context, o SpawnOptions) (*Process, error) {
 			short = os.TempDir()
 		}
 		runDir = filepath.Join(short, "reprogate")
-		if err := os.MkdirAll(runDir, 0o700); err != nil {
+		if err := secureDir(runDir); err != nil {
 			return nil, err
 		}
 	}
@@ -113,6 +117,30 @@ func Spawn(ctx context.Context, o SpawnOptions) (*Process, error) {
 		case <-tick.C:
 		}
 	}
+}
+
+// secureDir creates dir (0700) if needed and refuses it unless it is a real
+// directory (not a symlink) owned by us with no group/other permissions.
+// Otherwise another local user who created it first could swap our engine-*
+// directory and plant a socket of their own.
+func secureDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if st.Mode()&os.ModeSymlink != 0 || !st.IsDir() {
+		return fmt.Errorf("%w: %s is not a directory", ErrInsecureRunDir, dir)
+	}
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok && int(sys.Uid) != os.Getuid() {
+		return fmt.Errorf("%w: %s is owned by uid %d", ErrInsecureRunDir, dir, sys.Uid)
+	}
+	if st.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("%w: %s has mode %v (want 0700)", ErrInsecureRunDir, dir, st.Mode().Perm())
+	}
+	return nil
 }
 
 // Close stops the engine and removes its socket directory.

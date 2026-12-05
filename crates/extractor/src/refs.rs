@@ -47,6 +47,9 @@ pub struct Extraction {
     pub truncated: bool,
 }
 
+/// Byte that replaces fenced-block content in the prose copy.
+const MASK: u8 = 0x01;
+
 const EXT: &str = r"(?:c|h|cc|cpp|cxx|hpp|hh|go|rs|py|js|mjs|ts|java|rb|php|pl|sh|m4|cmake)";
 
 static FENCE: LazyLock<Regex> =
@@ -273,14 +276,16 @@ pub fn extract(title: &str, body: &str) -> Extraction {
                 ),
             );
         }
-        // Mask the block (same length keeps spans valid). Spaces, not removal.
+        // Mask the block (same length keeps spans valid). SOH, not spaces: no
+        // prose regex accepts it, so no match (`\s+`, `\s*\(`) can bridge
+        // the text before and after a block into one claim.
         for b in &mut prose[whole.start()..whole.end()] {
             if *b != b'\n' {
-                *b = b' ';
+                *b = MASK;
             }
         }
     }
-    // Masking replaced whole bytes of multi-byte chars only inside blocks with ASCII spaces,
+    // Masking replaced whole bytes of multi-byte chars only inside blocks with an ASCII byte,
     // so the result is valid UTF-8.
     let prose = String::from_utf8(prose).unwrap_or_default();
 

@@ -9,6 +9,16 @@ use std::collections::HashMap;
 
 pub(crate) const MAX_CANDIDATES: usize = 3;
 
+/// Work caps for one `nearest` call. Names and queries both come from hostile
+/// input (the reporter picks the repository), and lookups run on blocking
+/// threads a client timeout does not stop, so suggestions are best effort.
+/// DP cells: ~4M is a few ms in release, whatever the index looks like.
+const MAX_DP_CELLS: usize = 4_000_000;
+/// Posting-list entries visited in the token pass.
+const MAX_POSTINGS: usize = 400_000;
+/// Longer queries get no suggestions (symbols are <= 128, basenames <= 255).
+const MAX_QUERY: usize = 256;
+
 #[derive(Debug, Default)]
 pub(crate) struct NameIndex {
     names: Vec<String>,
@@ -129,8 +139,12 @@ impl NameIndex {
     /// Up to [`MAX_CANDIDATES`] names close to `want`: small edit distance
     /// first, then token overlap (Jaccard >= 0.5).
     pub(crate) fn nearest(&self, want: &str) -> Vec<String> {
+        if want.len() > MAX_QUERY {
+            return Vec::new();
+        }
         let want_lower = want.to_lowercase();
         let max = (want_lower.len() / 4).max(2);
+        let mut cells = 0usize;
         let want_hist = histogram(&want_lower);
         let (mut prev, mut cur) = (Vec::new(), Vec::new());
         let mut by_edit: Vec<(usize, u32)> = Vec::new();
@@ -139,6 +153,10 @@ impl NameIndex {
                 || hist_bound(&want_hist, &self.hist[i]) > max
             {
                 continue;
+            }
+            cells += want_lower.len().max(1) * n.len().max(1);
+            if cells > MAX_DP_CELLS {
+                break;
             }
             if let Some(d) = edit_distance_buf(
                 want_lower.as_bytes(),
@@ -154,10 +172,16 @@ impl NameIndex {
 
         let want_toks = tokens(want);
         let mut shared: HashMap<u32, u8> = HashMap::new();
-        for t in &want_toks {
+        let mut postings = 0usize;
+        'tok: for t in &want_toks {
             if let Some(ids) = self.by_token.get(t) {
                 for &id in ids {
-                    *shared.entry(id).or_default() += 1;
+                    postings += 1;
+                    if postings > MAX_POSTINGS {
+                        break 'tok;
+                    }
+                    let c = shared.entry(id).or_default();
+                    *c = c.saturating_add(1);
                 }
             }
         }

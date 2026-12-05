@@ -70,6 +70,13 @@ fn parse_args() -> Result<Args, String> {
             "exactly one of --uds or --listen is required\n{USAGE}"
         ));
     }
+    // Over TCP any peer that reaches the port can call EnsureIndex: without a
+    // root it could index "/" and read file lines back through Lookup snippets.
+    if a.listen.is_some() && a.opts.allow_root.is_none() {
+        return Err(format!(
+            "--listen requires --allow-root <repo cache dir>\n{USAGE}"
+        ));
+    }
     Ok(a)
 }
 

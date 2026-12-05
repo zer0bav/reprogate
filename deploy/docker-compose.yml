@@ -24,7 +24,7 @@ services:
 
   engine:            # Rust: extractor + indexer + classifier + text features
     build: { context: .., dockerfile: deploy/engine.Dockerfile }
-    command: ["reprogate-engine", "--listen", "0.0.0.0:7001"]
+    command: ["reprogate-engine", "--listen", "0.0.0.0:7001", "--allow-root", "/var/lib/reprogate/repos"]
     volumes: [repos:/var/lib/reprogate/repos:ro, index:/var/lib/reprogate/index]
 
   # M4:

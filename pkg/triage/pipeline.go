@@ -3,6 +3,7 @@ package triage
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/reprogate/reprogate/internal/engineclient"
@@ -119,7 +120,9 @@ func (p *Pipeline) Run(ctx context.Context, r Report, co *Checkout) Result {
 	if wall == 0 {
 		wall = 30 * time.Second
 	}
-	in := &input{title: r.Title, body: r.Body}
+	// Proto3 strings must be valid UTF-8: one stray byte would make every
+	// engine call fail to marshal and silently disable T0-T2.
+	in := &input{title: strings.ToValidUTF8(r.Title, "\uFFFD"), body: strings.ToValidUTF8(r.Body, "\uFFFD")}
 	llmTimeout := p.LLMTimeout
 	if llmTimeout == 0 {
 		llmTimeout = 90 * time.Second
