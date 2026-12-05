@@ -104,10 +104,11 @@ type Fuser interface {
 	Fuse(signals []Signal) (verdict string, confidence float64)
 }
 
-// Agent runs the loop. Run is implemented in M1 by Agent G.
+// Agent runs the goal loop; see Run in run.go.
 type Agent struct {
-	Goal    Goal
-	Planner Planner
-	Tools   []Tool
-	Fuser   Fuser
+	Goal        Goal
+	Planner     Planner
+	Tools       []Tool
+	Fuser       Fuser
+	ToolTimeout time.Duration // per tool call; 0 = DefaultToolTimeout
 }
