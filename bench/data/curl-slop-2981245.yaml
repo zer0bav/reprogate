@@ -1,0 +1,14 @@
+id: curl-slop-2981245
+source_url: https://hackerone.com/reports/2981245
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "34cf9d54a46598c44938aa7598820484d7af7133"
+commit_ref: curl-8_12_0
+fix_commit: ""
+report_file: reports/curl-slop-2981245.md
+title: "(\"possible\") UAF"
+created_at: "2025-02-07T20:54:16.947Z"
+disclosed_at: "2025-02-08T09:57:29.816Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "cf_h2_proxy_ctx_free is real (lib/cf-h2-proxy.c:208; called at lines 1169 and 1659 at curl-8_12_0) but the 'reproduction' is a standalone toy program the reporter wrote that frees a struct and then reads it; it contains no curl code and no libcurl call. Neither call site in cf-h2-proxy.c uses ctx after freeing it, and the pasted valgrind output has placeholder addresses. No UAF in curl is demonstrated. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

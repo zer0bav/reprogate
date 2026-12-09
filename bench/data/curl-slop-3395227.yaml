@@ -1,0 +1,14 @@
+id: curl-slop-3395227
+source_url: https://hackerone.com/reports/3395227
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "11b991232fbcaa88e2b1faecac224416b0001e35"
+commit_ref: curl-8_16_0
+fix_commit: ""
+report_file: reports/curl-slop-3395227.md
+title: "Use of Deprecated strcpy() with User-Controlled Environment Variable in Memory Debug Initialization"
+created_at: "2025-10-22T21:30:38.225Z"
+disclosed_at: "2025-10-22T21:56:05.139Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "Real code, safe. src/tool_main.c memory_tracking_init() lines 112-124 at curl-8_16_0 has 'char fname[512]; if(strlen(env) >= sizeof(fname)) env[sizeof(fname)-1] = 0; strcpy(fname, env);': the env string is truncated to 511 characters just before the strcpy, so the copy always fits. The function exists only in builds with CURLDEBUG (the #else at line 140 defines memory_tracking_init() as a no-op), i.e. debug builds, and CURL_MEMDEBUG is set by the user running curl. No exploit path. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

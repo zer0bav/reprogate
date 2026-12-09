@@ -10,4 +10,5 @@ title: "Stack Buffer Overflow in cURL wolfSSL Backend (lib/vtls/wolfssl.c)"
 created_at: "2025-12-09T18:59:59.101Z"
 disclosed_at: "2025-12-09T23:08:49.796Z"
 labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: dev
 notes: "Real code, no bug. wssl_strerror() in lib/vtls/wolfssl.c (lines 1527-1542 at curl-8_17_0, report says 1542-1556) has DEBUGASSERT(size > 40) and strcpy(buf, \"Unknown error\"/\"No error\"). All 5 callers in the file pass curl's error_buffer (256 bytes), so the 14-byte copy always fits; the PoC only overflows a re-implemented copy called with a 12-byte buffer. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-05). Target commit = curl release tag current at the report's created_at."

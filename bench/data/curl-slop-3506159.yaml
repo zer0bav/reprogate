@@ -10,4 +10,5 @@ title: "Heap Out-of-Bounds Read in lib/http2.c via Malformed PUSH_PROMISE Header
 created_at: "2026-01-10T19:22:25.801Z"
 disclosed_at: "2026-01-10T21:57:49.581Z"
 labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: test
 notes: "Real code, no demonstrated bug. lib/http2.c:1642 at curl-8_18_0 is h = curl_maprintf(\"%s:%s\", name, value); in the PUSH_PROMISE header callback. The claim rests on nghttp2 header buffers not being NUL-terminated; nghttp2 documents (nghttp2_on_header_callback) that name and value are guaranteed to be NUL-terminated, so %s does not over-read; the report quotes the opposite as nghttp2 documentation. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-05). Target commit = curl release tag current at the report's created_at."

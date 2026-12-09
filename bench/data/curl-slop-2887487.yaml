@@ -10,4 +10,5 @@ title: "Buffer Overflow Risk in Curl_inet_ntop and inet_ntop4"
 created_at: "2024-12-08T07:15:38.929Z"
 disclosed_at: "2024-12-08T21:43:23.479Z"
 labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
 notes: "Real code, no bug. Curl_inet_ntop/inet_ntop4/inet_ntop6 exist in lib/inet_ntop.c at curl-8_11_0, and both strcpy() calls are guarded: inet_ntop4 returns ENOSPC if 'len == 0 || len >= size' (line 76) and inet_ntop6 if '(size_t)(tp - tmp) > size' (line 173). The PoC re-implements the functions with snprintf rather than calling curl's code. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-05). Target commit = curl release tag current at the report's created_at."

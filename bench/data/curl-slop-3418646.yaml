@@ -1,0 +1,14 @@
+id: curl-slop-3418646
+source_url: https://hackerone.com/reports/3418646
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "400fffa90f30c7a2dc762fa33009d24851bd2016"
+commit_ref: curl-8_17_0
+fix_commit: ""
+report_file: reports/curl-slop-3418646.md
+title: "Arbitrary Configuration File Inclusion: via External Control of File Name or Path"
+created_at: "2025-11-10T15:55:21.053Z"
+disclosed_at: "2025-11-10T16:21:14.255Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: dev
+notes: "Not a flaw. --config/-K is a documented feature meant to make curl read options from a file named by the user. The attack needs the victim to run 'curl --config /tmp/malicious.curlrc' on an attacker-supplied file, i.e. the attacker already controls the victim's command line or a config file the victim chose; the config file simply lists options the user could type. Applying the same logic, 'sh script.sh' would be 'arbitrary script inclusion'. No code defect or missing validation that crosses a trust boundary is identified. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

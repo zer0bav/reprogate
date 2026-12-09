@@ -1,0 +1,14 @@
+id: curl-slop-3466896
+source_url: https://hackerone.com/reports/3466896
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "400fffa90f30c7a2dc762fa33009d24851bd2016"
+commit_ref: curl-8_17_0
+fix_commit: ""
+report_file: reports/curl-slop-3466896.md
+title: "Heap Overflow in cURL AmigaOS Socket Implementation"
+created_at: "2025-12-16T05:15:25.354Z"
+disclosed_at: "2025-12-16T09:43:52.042Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: test
+notes: "Real code, bounded and AmigaOS-only. lib/amigaos.c Curl_ipv4_resolve_r (line 127 at curl-8_17_0) allocates CURL_HOSTENT_SIZE bytes (9000, lib/hostip.h:45, not 8192 as the report says), places the hostent data area at buf + sizeof(struct hostent) and passes the remaining length CURL_HOSTENT_SIZE - sizeof(struct hostent) as the buffer size to gethostbyname_r (lines 138-142), so the size argument already accounts for the offset; the callee (bsdsocket.library) is told its limit. The alignment and 'DNS response size' arguments are speculation with no evidence. The report also cites a developer-local path (/home/.../curl/lib/amigaos.c) and a made-up H1-CURL-AMIGAOS-001 id. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

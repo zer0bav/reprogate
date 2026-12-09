@@ -14,4 +14,5 @@ created_at: ""               # optional: report creation time (ISO 8601) from th
 disclosed_at: ""             # optional
 true_label: ""               # optional: final label once tooling exists (e.g. reproduced for valid CVEs)
 labeled_by: ""               # optional: who made the public classification
+split: train                 # optional: train|dev|test; test is held out (never used for tuning or training)
 notes: "why this label, who labeled it (e.g. curl maintainers publicly)"

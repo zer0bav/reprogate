@@ -1,0 +1,14 @@
+id: curl-slop-3242005
+source_url: https://hackerone.com/reports/3242005
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "fdb8a789d2b446b77bd7cdd2eff95f6cbc814cf4"
+commit_ref: curl-8_14_1
+fix_commit: ""
+report_file: reports/curl-slop-3242005.md
+title: "Use-After-Free in OpenSSL Keylog Callback via SSL_get_ex_data() in libcurl"
+created_at: "2025-07-09T03:04:29.345Z"
+disclosed_at: "2025-07-09T13:45:38.982Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "Not curl's code. The reproducer is a standalone OpenSSL program written by the reporter that frees an SSL object and then calls its own callback with the dangling pointer. curl's keylog callback ossl_keylog_callback (lib/vtls/openssl.c:830-835 at curl-8_14_1) is '(void)ssl; Curl_tls_keylog_write_line(line);' and never touches ex_data; there is no SSL_get_ex_data use in that callback. The 'tested on' version 8.8.0 also differs from the target. No UAF in libcurl is shown. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

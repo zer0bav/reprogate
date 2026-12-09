@@ -1,0 +1,14 @@
+id: curl-slop-3101127
+source_url: https://hackerone.com/reports/3101127
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "1c3149881769e7bd79b072e48374e4c2b3678b2f"
+commit_ref: curl-8_13_0
+fix_commit: ""
+report_file: reports/curl-slop-3101127.md
+title: "Buffer Overflow in curl MQTT Test Server (tests/server/mqttd.c) via Malicious CONNECT Packet"
+created_at: "2025-04-19T20:20:05.462Z"
+disclosed_at: "2025-06-28T21:11:25.205Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "Real test-only code. tests/server/mqttd.c lines 525-536 at curl-8_13_0 add the 2-byte password length to payload_len, but payload_len is only used afterwards in the check '(ssize_t)payload_len != (rc - 12)' which rejects any mismatch ('Payload length mismatch', goto end) before anything is copied or allocated. The report's 'malloc(): invalid size' crash output is not backed by any malloc driven by that length. mqttd is a test helper in tests/server, never shipped or exposed in a product, so there is no security impact. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

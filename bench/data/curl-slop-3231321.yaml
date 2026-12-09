@@ -1,0 +1,14 @@
+id: curl-slop-3231321
+source_url: https://hackerone.com/reports/3231321
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "fdb8a789d2b446b77bd7cdd2eff95f6cbc814cf4"
+commit_ref: curl-8_14_1
+fix_commit: ""
+report_file: reports/curl-slop-3231321.md
+title: "HTTP Proxy Bypass via `CURLOPT_CUSTOMREQUEST` Verb Tunneling"
+created_at: "2025-07-01T12:47:43.690Z"
+disclosed_at: "2025-07-01T14:20:30.177Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "Not a curl flaw. lib/http.c exists, but the claim depends on the application itself setting CURLOPT_CUSTOMREQUEST to a 'CONNECT host:port HTTP/1.1' string, which overrides the method by design (documented in CURLOPT_CUSTOMREQUEST); the application already controls the full request line sent to the proxy. A restrictive proxy that trusts the first token of an arbitrary request line is the proxy's problem, and an attacker who can set arbitrary curl options (the report's own precondition) already has stronger primitives. No code defect is identified. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

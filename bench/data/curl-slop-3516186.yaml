@@ -10,4 +10,5 @@ title: "Cookie Max-Age Integer Overflow Vulnerability"
 created_at: "2026-01-19T10:12:12.195Z"
 disclosed_at: "2026-01-19T11:50:14.091Z"
 labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: test
 notes: "Real code, no bug. The quoted overflow check 'else if(CURL_OFF_T_MAX - now < co->expires) co->expires = CURL_OFF_T_MAX; else co->expires += now;' is verbatim at lib/cookie.c:607-611 at curl-8_18_0. now is a non-negative time and co->expires is a positive parsed Max-Age here (STRE_OK branch, zero handled before), so the subtraction cannot overflow and the check is correct. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-05). Target commit = curl release tag current at the report's created_at."

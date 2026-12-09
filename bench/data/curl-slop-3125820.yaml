@@ -10,4 +10,5 @@ title: "HTTP/2 CONTINUATION Flood Vulnerability"
 created_at: "2025-05-04T04:10:47.115Z"
 disclosed_at: "2025-06-28T21:13:12.241Z"
 labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
 notes: "The quoted 'lib/http2.c (simplified snippet)' calls Curl_add_buffer_init()/Curl_add_buffer() on h2->header_recvbuf; none of Curl_add_buffer, Curl_add_buffer_init, header_recvbuf or NGHTTP2_CONTINUATION occur anywhere under lib/, include/ or src/ at curl-8_13_0 (git grep -w, 0 hits). The function http2_handle_continuation() named in the proposed patch does not exist either. lib/http2.c itself exists (3054 lines); CONTINUATION frames are handled inside nghttp2, not in curl. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-05). Target commit = curl release tag current at the report's created_at."

@@ -1,0 +1,14 @@
+id: curl-slop-3230082
+source_url: https://hackerone.com/reports/3230082
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "fdb8a789d2b446b77bd7cdd2eff95f6cbc814cf4"
+commit_ref: curl-8_14_1
+fix_commit: ""
+report_file: reports/curl-slop-3230082.md
+title: "Stack-based Buffer Overflow in TELNET NEW_ENV Option Handling"
+created_at: "2025-06-30T12:10:49.256Z"
+disclosed_at: "2025-06-30T18:35:20.723Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "Real code, bounded. lib/telnet.c suboption() at curl-8_14_1 has 'unsigned char temp[2048]' (line 939) and every write is msnprintf((char *)&temp[len], sizeof(temp) - len, ...) (lines 983 and 987); msnprintf never writes more than the size it is given, so the extra two control bytes cannot run past the 2048-byte buffer (they can only be truncated). The report's own premise that the 'len + tmplen < sizeof(temp)-6' check is the only bound ignores the size argument. The variables come from the user's CURLOPT_TELNETOPTIONS, not the server. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

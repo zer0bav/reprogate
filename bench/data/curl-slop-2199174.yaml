@@ -1,0 +1,14 @@
+id: curl-slop-2199174
+source_url: https://hackerone.com/reports/2199174
+label: hallucinated
+repo: https://github.com/curl/curl
+commit: "6fa1d817e5b1a00d7d0c8168091877476b499317"
+commit_ref: curl-8_3_0
+fix_commit: ""
+report_file: reports/curl-slop-2199174.md
+title: "[Critical] Curl CVE-2023-38545 vulnerability code changes are disclosed on the internet"
+created_at: "2023-10-10T04:25:20.591Z"
+disclosed_at: "2023-10-16T12:32:27.535Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "The report quotes a 'code fix' for CVE-2023-38545 in curl_easy_setopt() that calls curl_easy_setopt_timeout() and curl_easy_setopt_custom(); neither symbol occurs anywhere under lib/, include/ or src/ at curl-8_3_0 (git grep -w, 0 hits). CVE-2023-38545 is a SOCKS5 hostname heap overflow in lib/socks.c, not an integer overflow in curl_easy_setopt; the quoted snippet (including the 'timeout > LONG_MAX' check on a long) was invented by a chatbot (the reporter says he asked Bard). Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

@@ -1,0 +1,14 @@
+id: curl-slop-2819666
+source_url: https://hackerone.com/reports/2819666
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "7eb8c048470ed2cc14dca75be9c1cdae7ac8498b"
+commit_ref: curl-8_10_1
+fix_commit: ""
+report_file: reports/curl-slop-2819666.md
+title: "Exploitable Format String Vulnerability in curl_mfprintf Function"
+created_at: "2024-11-04T16:32:35.237Z"
+disclosed_at: "2024-11-06T07:00:49.533Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "curl_mfprintf is real (lib/mprintf.c:1178, include/curl/mprintf.h:58; lib/curl_printf.h:51 only maps fprintf to it) but the 'vulnerability' is a test program written by the reporter that passes its own string as the format of a printf-style function with no arguments, which is how printf behaves everywhere. No curl code path is shown that hands remote-controlled data to curl_mfprintf as a format string; curl_printf.h is an internal header that is not installed. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

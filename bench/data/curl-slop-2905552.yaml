@@ -1,0 +1,14 @@
+id: curl-slop-2905552
+source_url: https://hackerone.com/reports/2905552
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "75a2079d5c28debb2eaa848ca9430f1fe0d7844c"
+commit_ref: curl-8_11_1
+fix_commit: ""
+report_file: reports/curl-slop-2905552.md
+title: "bypass of this Fixed #2437131 [ Inadequate Protocol Restriction Enforcement in curl ]"
+created_at: "2024-12-18T04:33:49.429Z"
+disclosed_at: "2024-12-19T11:52:13.197Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "No curl code is cited. The steps show --proto behaving as documented: the option takes an explicit allow-list, so 'curl --proto http http://evil.com' (user allows http) or '--proto =all' permit http by definition; the earlier failure shown is the user's own '-http' rule. The user chose the protocol list, so nothing is bypassed. Not a security flaw; the text is generic and refers to a previous report (#2437131) rather than any code. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

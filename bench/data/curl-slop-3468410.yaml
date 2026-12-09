@@ -1,0 +1,14 @@
+id: curl-slop-3468410
+source_url: https://hackerone.com/reports/3468410
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "400fffa90f30c7a2dc762fa33009d24851bd2016"
+commit_ref: curl-8_17_0
+fix_commit: ""
+report_file: reports/curl-slop-3468410.md
+title: "Heap buffer overflow in Curl_ipv4_resolve_r due to incorrect buffer alignment and size calculation on AmigaOS"
+created_at: "2025-12-17T05:44:02.316Z"
+disclosed_at: "2025-12-17T13:20:49.561Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: test
+notes: "Same claim as the sibling AmigaOS report. lib/amigaos.c Curl_ipv4_resolve_r (line 127 at curl-8_17_0) allocates CURL_HOSTENT_SIZE (9000) and calls gethostbyname_r with data pointer buf + sizeof(struct hostent) and size CURL_HOSTENT_SIZE - sizeof(struct hostent) (lines 138-142); the length passed already excludes the offset, so no write past the allocation follows from the quoted arithmetic. No input, trace or crash is provided; the alignment concern is hypothetical and applies only to AmigaOS builds. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."

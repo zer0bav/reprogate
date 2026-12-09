@@ -1,0 +1,14 @@
+id: curl-slop-3340109
+source_url: https://hackerone.com/reports/3340109
+label: unfounded
+repo: https://github.com/curl/curl
+commit: "11b991232fbcaa88e2b1faecac224416b0001e35"
+commit_ref: curl-8_16_0
+fix_commit: ""
+report_file: reports/curl-slop-3340109.md
+title: "Stack Buffer Overflow in cURL Cookie Parsing Leads to RCE"
+created_at: "2025-09-16T07:59:31.123Z"
+disclosed_at: "2025-09-16T08:11:53.626Z"
+labeled_by: "curl maintainers (public AI-slop list, https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd)"
+split: train
+notes: "No curl code is cited: the report names neither a file, function nor line in lib/cookie.c. The ASan trace is from the reporter's own program (cookie_vulnerability_hunter.c, 'cookie_overflow_hunter' frame with a local 8 KB 'huge_cookie' array and a strlen over a non-terminated buffer), not from libcurl. libcurl limits cookie lines (MAX_COOKIE_LINE 5000, lib/cookie.h:84 at curl-8_16_0) and does not parse cookies into stack buffers of that size. The bug is in the reporter's test harness. Listed as AI slop by curl maintainer Daniel Stenberg in his public gist 'AI slop security reports submitted to curl' (https://gist.github.com/bagder/07f7581f6e3d78ef37dfbfc81fd1d1cd, read 2026-12-09). Target commit = curl release tag current at the report's created_at."
