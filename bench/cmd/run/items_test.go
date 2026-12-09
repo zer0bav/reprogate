@@ -34,7 +34,7 @@ func TestLoadItemsValidation(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	good := "id: good\nsource_url: https://hackerone.com/reports/1\nlabel: unfounded\nrepo: https://github.com/curl/curl\ncommit: \"" + sha + "\"\nreport_file: reports/good.md\n"
 	os.WriteFile(filepath.Join(dir, "good.yaml"), []byte(good), 0o644)
-	bad := "id: other\nsource_url: http://x\nlabel: slop\nrepo: r\ncommit: abc\nreport_file: reports/missing.md\nbogus: 1\n"
+	bad := "id: other\nsource_url: http://x\nlabel: slop\nrepo: r\ncommit: abc\nreport_file: reports/missing.md\nbogus: 1\nsplit: holdout\n"
 	os.WriteFile(filepath.Join(dir, "bad.yaml"), []byte(bad), 0o644)
 	os.WriteFile(filepath.Join(dir, "_schema.yaml"), []byte("id: [ignored\n"), 0o644)
 
@@ -43,7 +43,7 @@ func TestLoadItemsValidation(t *testing.T) {
 		t.Fatalf("items = %+v", items)
 	}
 	joined := strings.Join(problems, "\n")
-	for _, want := range []string{"does not match file name", "https URL", `label "slop"`, "40-hex", "missing.md", `unknown key "bogus"`} {
+	for _, want := range []string{"does not match file name", "https URL", `label "slop"`, "40-hex", "missing.md", `unknown key "bogus"`, `split "holdout"`} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing problem %q in:\n%s", want, joined)
 		}

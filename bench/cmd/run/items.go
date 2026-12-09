@@ -39,6 +39,8 @@ type Item struct {
 	TrueLabel   string `json:"true_label,omitempty"`
 	LabeledBy   string `json:"labeled_by,omitempty"`
 	Notes       string `json:"notes,omitempty"`
+	// Split is train, dev or test. test is held out: never used to tune weights or train models.
+	Split string `json:"split,omitempty"`
 
 	path       string // yaml file
 	reportPath string // absolute report path
@@ -129,7 +131,7 @@ func parseScalar(raw string) (string, error) {
 
 var itemKeys = map[string]bool{"id": true, "source_url": true, "label": true, "repo": true, "commit": true,
 	"commit_ref": true, "fix_commit": true, "report_file": true, "title": true, "created_at": true,
-	"disclosed_at": true, "true_label": true, "labeled_by": true, "notes": true}
+	"disclosed_at": true, "true_label": true, "labeled_by": true, "notes": true, "split": true}
 
 // loadItem parses and validates one item file. dataDir is the bench/data directory.
 func loadItem(path, dataDir string) (Item, []error) {
@@ -153,6 +155,7 @@ func loadItem(path, dataDir string) (Item, []error) {
 	it.Commit, it.CommitRef, it.FixCommit, it.ReportFile = kv["commit"], kv["commit_ref"], kv["fix_commit"], kv["report_file"]
 	it.Title, it.CreatedAt, it.DisclosedAt = kv["title"], kv["created_at"], kv["disclosed_at"]
 	it.TrueLabel, it.LabeledBy, it.Notes = kv["true_label"], kv["labeled_by"], kv["notes"]
+	it.Split = kv["split"]
 	errs = append(errs, it.validate(path, dataDir)...)
 	return it, errs
 }
@@ -181,6 +184,11 @@ func (it *Item) validate(path, dataDir string) []error {
 	}
 	if it.TrueLabel != "" && !isKind(it.TrueLabel) {
 		errs = append(errs, fmt.Errorf("true_label %q is not one of %v", it.TrueLabel, verdictKinds))
+	}
+	switch it.Split {
+	case "", "train", "dev", "test":
+	default:
+		errs = append(errs, fmt.Errorf("split %q is not one of train, dev, test", it.Split))
 	}
 	if it.Commit != "" && !hex40.MatchString(it.Commit) {
 		errs = append(errs, fmt.Errorf("commit %q is not a 40-hex SHA", it.Commit))

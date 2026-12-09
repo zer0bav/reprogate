@@ -59,6 +59,7 @@ type config struct {
 	timeout                                time.Duration
 	fakeEngine, dedup, warm                bool
 	filter                                 string
+	split                                  string
 }
 
 func main() {
@@ -82,6 +83,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&cfg.dedup, "dedup", false, "let the CLI use its simhash dedup store (off: repeated runs would flag items as duplicates)")
 	fs.BoolVar(&cfg.warm, "warm", true, "warm the repo cache serially before the timed phase (parallel cold clones of one repo race)")
 	fs.StringVar(&cfg.filter, "filter", "", "only run items whose id contains this substring")
+	fs.StringVar(&cfg.split, "split", "", "only run items of this split (train, dev or test)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -101,10 +103,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dataset invalid; run with --validate")
 		return 1
 	}
-	if cfg.filter != "" {
+	if cfg.filter != "" || cfg.split != "" {
 		var keep []Item
 		for _, it := range items {
-			if strings.Contains(it.ID, cfg.filter) {
+			if strings.Contains(it.ID, cfg.filter) && (cfg.split == "" || it.Split == cfg.split) {
 				keep = append(keep, it)
 			}
 		}
