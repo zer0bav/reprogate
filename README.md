@@ -82,3 +82,8 @@ What this shows:
 The CLI spawns a fresh engine per report. T1 therefore includes loading the index from disk (13–40 ms)
 and gRPC connection setup; resolving the references themselves takes about 2 ms. A long-running
 engine (M4) removes the per-process load.
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE). The benchmark report texts in `bench/data/reports/` are third-party
+content from publicly disclosed curl HackerOne reports; see [ATTRIBUTION.md](bench/data/reports/ATTRIBUTION.md).
