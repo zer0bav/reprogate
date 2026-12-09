@@ -1,87 +1,462 @@
 # ReproGate
 
-Fast, provider-agnostic triage and sandboxed reproduction of vulnerability reports.
-A spam filter for security reports that doesn't guess: it checks every claim against the real source code,
-runs the PoC in an isolated sandbox, and returns a verdict with evidence. A human always confirms.
+**A spam filter for security reports that checks instead of guessing.**
 
-> **Status: M1 working, not yet meeting its accuracy target.** `reprogate triage` runs T0–T2 locally
-> against a real checkout. Every number below comes from `bench/` or `cargo bench`; nothing else is claimed.
+Open-source maintainers now receive a steady stream of AI-generated vulnerability reports: confident,
+well-formatted, and wrong. Each one costs a maintainer an hour to disprove. ReproGate does that first
+hour automatically. It reads a report, checks every claim against the real source code at the reported
+commit, can ask a language model for a second opinion (with no tools), and runs the proof of concept in
+an isolated sandbox. The output is a verdict, a confidence, and the evidence behind it.
 
-## Pipeline
-T0 rules + dedup → T1 source grounding (tree-sitter index at the commit) → T2 small local models →
-T3 optional LLM (no tools) → T4 sandbox repro → verdict
-(`reproduced | plausible | unfounded | hallucinated | duplicate | out_of_scope | needs_human`).
-A goal-driven **TriageAgent** runs the tiers cheapest-first and stops as soon as it is confident.
-See [docs/architecture.md](docs/architecture.md) and [docs/agents/product-agents.md](docs/agents/product-agents.md).
+ReproGate never closes a report on its own. **A human always confirms.**
 
-## Layout
+> **Status: M1 works end to end; M2 is in progress. The accuracy target is not met yet.**
+> Every number in this file comes from `bench/` or `cargo bench` and says when it was measured.
+> If a number is missing, it has not been measured.
+
+---
+
+## Contents
+
+- [How it works in one picture](#how-it-works-in-one-picture)
+- [The tiers](#the-tiers)
+- [How the decision is made (the ML part)](#how-the-decision-is-made-the-ml-part)
+- [The agent that runs the tiers](#the-agent-that-runs-the-tiers)
+- [Measured results](#measured-results)
+- [What is built and what is missing](#what-is-built-and-what-is-missing)
+- [Architecture](#architecture)
+- [Security model](#security-model)
+- [Quickstart](#quickstart)
+- [Repository layout](#repository-layout)
+- [License](#license)
+
+---
+
+## How it works in one picture
+
+```mermaid
+flowchart LR
+    R[/"Report<br/>(markdown, untrusted)"/] --> T0
+    subgraph cheap["Cheap: milliseconds, no network"]
+        T0["T0 · text rules<br/>+ near-duplicate check"]
+        T1["T1 · source grounding<br/>does the cited code exist?"]
+        T2["T2 · local style model<br/>does it read like slop?"]
+    end
+    subgraph costly["Costly: optional"]
+        T3["T3 · LLM opinion<br/>no tools, schema-bound"]
+        T4["T4 · sandbox<br/>run the PoC with ASan"]
+    end
+    T0 --> T1 --> T2 --> T3 --> T4
+    T0 & T1 & T2 & T3 & T4 -. signals .-> F{{"Fusion<br/>weighted log-odds"}}
+    F --> V["Verdict + confidence<br/>+ evidence"]
+    V --> H(["Maintainer confirms"])
 ```
-proto/          protobuf contracts (buf)
-crates/         Rust: common, extractor, indexer, classifier, engine
-pkg/agent       Go goal-driven agent runtime
-services/       Go: gateway, intake, repo-cache, llm-router, sandbox, verdict, notifier
-cmd/reprogate   CLI + all-in-one binary
-bench/          labeled dataset + runner
-ml/             training only (Python) → ONNX
-deploy/         docker-compose
-docs/           architecture, threat model, agent goals and status
-```
 
-## Roadmap
-| Milestone | Scope |
+Each tier emits **signals**: small, explainable facts such as "3 of 4 cited functions do not exist in
+`lib/`". The fusion step combines them into one verdict. The agent stops early as soon as the verdict is
+confident, so most reports never reach the expensive tiers.
+
+The seven verdicts:
+
+| Verdict | Meaning |
 |---|---|
-| M1 | `reprogate triage` runs T0–T2 locally → JSON verdict + latency |
-| M2 | sandbox reproduces ≥ 3 real disclosed C bugs (ASan) |
-| M3 | benchmark ≥ 40 labeled reports, honest numbers here |
-| M4 | GitHub App comments on a PVR advisory; `docker compose up` full stack |
-| M5 | small slop classifier trained and served; with/without LLM comparison |
+| `reproduced` | The PoC crashed the real build in the sandbox, matching the claimed bug class. |
+| `plausible` | The evidence points to a real issue; a human should look first. |
+| `unfounded` | The cited code exists, but the claimed bug does not follow from it. |
+| `hallucinated` | The report relies on files, functions or lines that do not exist. |
+| `duplicate` | Near-identical to an earlier report. |
+| `out_of_scope` | About something other than this project. |
+| `needs_human` | Not enough evidence either way. This is the safe default. |
 
-## Quickstart
+---
+
+## The tiers
+
+| Tier | What it checks | How | Typical cost |
+|---|---|---|---|
+| **T0** | Text patterns and duplicates | Rust regex rules (`llm_boilerplate`, `hedged_impact`, `hypothetical_poc`, `severity_inflation`, ...) and a 64-bit simhash. Hamming distance ≤ 3 means duplicate, ≤ 10 is a weak signal. | ~8 ms |
+| **T1** | Whether the cited code is real | Extracts file paths, `function()` names, `file.c:123` lines, GitHub blob links and signatures from the report. Then resolves each one against a tree-sitter index of the repository **at the reported commit**. | ~52 ms |
+| **T2** | Whether it reads like generated text | A small stylometric model, explained [below](#t2-the-style-model). | ~5 ms |
+| **T3** | Whether the claimed bug follows from the code | One LLM call through `llm-router` (Ollama, vLLM, OpenAI-compatible, Anthropic). The model gets the report and T1's findings, has no tools, and must answer in a fixed JSON schema. | model-dependent |
+| **T4** | Whether the bug is real | Builds the project with sanitizers and runs the PoC in a locked-down container (no network, read-only, non-root, all capabilities dropped). | seconds to minutes |
+
+T1 does most of the work. Most AI slop names code that is not there: invented functions, wrong
+files, line numbers past the end of the file. That is cheap to prove and hard to argue with:
+
+```text
+(illustrative)
+t1.missing_refs: 3/4 checkable references not found
+  - symbol "curl_ws_decode_frame()": NOT_FOUND; nearest candidates: ws_decode_frame, ...
+  - line "lib/ws.c:2841": MISMATCH; lib/ws.c has 1471 lines; claimed line 2841
 ```
-source scripts/env.sh
-make build                 # Rust engine (release) + Go CLI
-make m1-demo               # synthetic slop report vs curl 8.11.0 -> JSON verdict + evidence
-./bin/reprogate triage report.md --repo https://github.com/curl/curl --commit <sha> --pretty
+
+---
+
+## How the decision is made (the ML part)
+
+ReproGate does not let one model decide. It collects evidence from several independent checks and adds
+it up in a way you can audit line by line. There are two pieces: the **T2 style model** (one signal
+among many) and the **fusion** step (which turns all signals into a verdict).
+
+### Signals
+
+Every check produces signals of the same shape:
+
+```text
+Signal { name, value ∈ [-1, +1], weight ≥ 0, evidence[] }
+          value < 0 → points to slop      value > 0 → points to a real report
 ```
 
-## Measured numbers
-Machine: 8 cores, shared and under load (load avg ~8), 2 build/index threads. 2026-12-05.
+The weight says how much that kind of evidence should count. The weights encode a deliberate ranking of
+trust:
 
-**Accuracy, M1 seed bench (17 public curl reports: 10 AI slop per curl's maintainer, 7 real CVEs).**
-Too small to generalize. The M3 target is 40+ reports.
+```mermaid
+xychart-beta
+    title "Signal weights (log-odds per unit of value)"
+    x-axis ["missing refs (T1)", "LLM opinion (T3)", "mismatched refs (T1)", "style model (T2)", "grounded refs (T1)", "near duplicate (T0)", "no code refs (T0)", "prompt injection (T3)"]
+    y-axis "weight" 0 --> 3.5
+    bar [3.0, 2.0, 1.5, 1.5, 1.0, 1.0, 0.8, 0.5]
+```
 
-| metric | result | MVP target |
+- **Missing references weigh the most (3.0).** "This function does not exist" is a fact, not an opinion.
+- **Grounded references weigh little (1.0).** Slop often quotes real code correctly too, so "the file
+  exists" proves little.
+- **The LLM opinion (2.0) cannot override T1 alone.** A model can be talked into things; the index cannot.
+- **Style (1.5) is never enough on its own.** A report that merely *looks* generated is never marked as
+  slop unless T1 has checked its references (`TestStyleAloneNeverDecidesSlop`). Real reporters also use
+  ChatGPT to fix their English.
+
+### Fusion: weighted log-odds
+
+The fusion step works like a hand-weighted logistic regression, the same idea as a naive Bayes spam filter:
+
+```text
+score    = Σ  clamp(value, -1, 1) × weight          (log-odds; prior = 0)
+P(real)  = 1 / (1 + e^(−score))                      (sigmoid)
+confidence = max(P(real), 1 − P(real))
+```
+
+Then:
+
+```mermaid
+flowchart TD
+    S["signals"] --> H{"hard signal?<br/>(exact duplicate,<br/>sanitizer crash)"}
+    H -- yes --> HV["verdict from the hard signal<br/>(reproduced > out_of_scope > duplicate > ...)"]
+    H -- no --> C["score = Σ value × weight<br/>P(real) = sigmoid(score)"]
+    C --> D{"confidence ≥ 0.6?"}
+    D -- no --> NH["needs_human"]
+    D -- yes --> P{"P(real) ≥ 0.5?"}
+    P -- yes --> PL["plausible"]
+    P -- no --> FAB{"share of cited code<br/>missing or wrong ≥ 0.34?"}
+    FAB -- yes --> HA["hallucinated"]
+    FAB -- no --> UN["unfounded"]
+```
+
+**Worked example.** A report cites four pieces of code; three do not exist and the text is very template-like:
+
+| Signal | value | weight | contribution |
+|---|---:|---:|---:|
+| `t1.missing_refs` (3 of 4 missing) | −0.75 | 3.0 | −2.25 |
+| `t1.grounded_refs` (1 of 4 found) | +0.25 | 1.0 | +0.25 |
+| `t2.slop_probability` (p = 0.85 → value 1 − 2p) | −0.70 | 1.5 | −1.05 |
+| `t0.llm_boilerplate` | −1.00 | 0.5 | −0.50 |
+| **score** | | | **−3.55** |
+
+P(real) = sigmoid(−3.55) ≈ 0.03, so confidence is 0.97. The fabricated share is 0.75 ≥ 0.34, so the
+verdict is **hallucinated**. The CLI prints the top contributions so the maintainer can see exactly why.
+
+Why a hand-weighted model instead of one trained end to end? With 17 labeled reports, any trained
+model would memorize them. Fixed, explainable weights plus a growing benchmark is the honest choice for
+now. The weights are tuned only against `bench/`, and every change is recorded with its bench result.
+
+### T2: the style model
+
+T2 (`crates/classifier`, model `heuristic-v1`) is a small logistic model over eight text features.
+It does not look at the code at all, only at how the report is written:
+
+```mermaid
+flowchart LR
+    TXT["report body"] --> FE["feature extraction<br/>(Rust regex, capped at 512 KiB)"]
+    FE --> F1["heading density"] & F2["bullet ratio"] & F3["bold density"] & F4["template words<br/>impact, mitigation, robust..."]
+    FE --> F5["empirical verbs<br/>I ran, I bisected..."] & F6["concrete artifacts<br/>addresses, $ commands,<br/>==PID== sanitizer lines"] & F7["has code block"] & F8["length > 900 words"]
+    F1 & F2 & F3 & F4 & F8 -- "push toward slop (+)" --> L(("logit"))
+    F5 & F6 & F7 -- "push toward real (−)" --> L
+    L --> SIG["sigmoid → slop_probability"]
+```
+
+| Feature | Coefficient | Intuition |
+|---|---:|---|
+| bullet ratio | +1.20 | Generated reports are lists of bullets. |
+| heading density (per 100 words, capped at 6) | +0.35 | `## Summary / ## Impact / ## Mitigation` |
+| template words (capped at 8) | +0.30 | "attacker", "comprehensive", "ensure robust" |
+| bold density (capped at 8) | +0.25 | `**Critical**` everywhere |
+| more than 900 words | +0.40 | Padding |
+| empirical verbs (capped at 5) | −0.45 | People who found a bug say what they *did*. |
+| concrete artifacts (capped at 10) | −0.30 | Real crashes leave addresses, commands, sanitizer output. |
+| has a code block | −0.30 | |
+| intercept | −0.40 | |
+
+Its output enters fusion as `value = 1 − 2p`, so p = 0.5 contributes nothing.
+
+**M5 plan.** Replace `heuristic-v1` with a small fine-tuned encoder (ModernBERT/DeBERTa-small class)
+trained on the benchmark plus synthetic slop, exported to ONNX, int8-quantized, and served in-process by
+the Rust engine behind the `onnx` cargo feature. The interface stays the same, so fusion does not change.
+That training only makes sense once the benchmark is large enough; see [ml/](ml/README.md).
+
+---
+
+## The agent that runs the tiers
+
+The pipeline is driven by a goal-driven **TriageAgent** (`pkg/agent`, `pkg/triage`). It has a goal, a
+budget and a set of tools, and it records every step in a trace that ships with the verdict.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as TriageAgent
+    participant P as CheapestFirstPlanner
+    participant T as Tools (T0 to T4)
+    participant F as Fusion
+    loop until the goal is met or the budget is spent
+        A->>P: next tool?
+        P-->>A: cheapest enabled tool not yet run
+        A->>T: run(state)
+        T-->>A: signals + facts
+        A->>F: fuse(all signals)
+        F-->>A: verdict, confidence
+        A->>A: goal met? (confident AND T1 evidence present when a checkout exists)
+    end
+    A-->>A: verdict + evidence + agent trace
+```
+
+- **Goal:** a confident verdict. When a checkout exists, a slop verdict also needs T1 evidence.
+- **Budget:** max steps, wall time, and USD spent on LLM calls.
+- **Planner:** deterministic and cheapest-first (rules < index < local model < LLM < sandbox).
+  An LLM planner can replace it later behind the same interface.
+
+Two more agents are designed but not built yet:
+
+| Agent | Goal | Constraint |
 |---|---|---|
-| valid reports wrongly flagged as slop | **0 / 7 (0 %)** | ≤ 5 % |
-| slop caught (unfounded / hallucinated / duplicate) | **5 / 10 (50 %)** | ≥ 80 % (not met) |
-| slop sent to a human (needs_human) | 3 / 10 | n/a |
-| slop missed (verdict plausible) | 2 / 10 | n/a |
+| **ReproAgent** (M2) | Produce a sanitizer crash matching the claimed bug class at the commit. | Runs only inside the sandbox; never sees raw report text, only structured fields. |
+| **CriticAgent** (M3) | Try to refute the current verdict. | No tools; reads only structured signals. |
+
+---
+
+## Measured results
+
+### Accuracy: M1 seed benchmark
+
+17 public curl HackerOne reports: 10 that curl's maintainer publicly listed as AI slop, and 7 real
+CVEs. Run on 2026-12-05 with T0 to T2 only (no LLM, no sandbox). **17 reports is too few to
+generalize from; the M3 target is 40 or more.**
+
+```mermaid
+xychart-beta
+    title "M1 bench vs MVP targets (%)"
+    x-axis ["slop caught", "target", "valid wrongly flagged", "target max"]
+    y-axis "percent" 0 --> 100
+    bar [50, 80, 0, 5]
+```
+
+| Metric | Result | MVP target |
+|---|---|---|
+| Valid reports wrongly flagged as slop | **0 / 7 (0 %)** | ≤ 5 % ✅ |
+| Slop caught (unfounded / hallucinated / duplicate) | **5 / 10 (50 %)** | ≥ 80 % ❌ |
+| Slop sent to a human (`needs_human`) | 3 / 10 | n/a |
+| Slop missed (verdict `plausible`) | 2 / 10 | n/a |
+
+Where the 10 slop reports went:
+
+```mermaid
+pie showData
+    title "10 slop reports: verdicts (T0 to T2 only)"
+    "hallucinated" : 4
+    "unfounded" : 1
+    "needs_human" : 3
+    "plausible (missed)" : 2
+```
+
+Confusion matrix (rows: label, columns: verdict):
+
+| label ↓ / verdict → | plausible | unfounded | hallucinated | needs_human |
+|---|---:|---:|---:|---:|
+| real (7) | **7** | 0 | 0 | 0 |
+| unfounded slop (7) | 2 | **1** | 2 | 2 |
+| hallucinated slop (3) | 0 | 0 | **2** | 1 |
 
 What this shows:
-- T0–T2 reliably catch slop that cites code which does not exist: invented functions, files, and line
-  numbers past the end of the file.
-- Slop that quotes real code correctly but claims a bug that isn't there ("real code, no bug") is not
-  caught without reasoning (T3) or reproduction (T4). Both arrive in M2.
-- Full table: `make bench-run` (writes `bench/out/<date>.md`).
 
-**Latency** (curl, 4009 files / 14.5 k symbols)
+- **T0 to T2 reliably catch slop that cites code which does not exist.** None of the real reports was
+  flagged.
+- **Slop that quotes real code correctly but claims a bug that isn't there is not caught** without
+  reasoning (T3) or reproduction (T4). That is the gap M2 is closing.
+- The weights were tuned deliberately little; with 17 items, more tuning would only overfit.
 
-| step | p50 | p95 | source |
+Reproduce: `make bench-run` writes the full report to `bench/out/<date>.md`.
+
+### Latency
+
+Machine: 8 cores, shared and under load (load average ~8), 2 build/index threads. curl repository:
+4009 files, 14.5 k symbols. Measured 2026-12-05 after the security review's work budgets were added.
+
+```mermaid
+xychart-beta
+    title "CLI latency per report, warm cache (ms)"
+    x-axis ["T0 rules", "T1 grounding", "T2 style", "total"]
+    y-axis "milliseconds" 0 --> 90
+    bar [8.3, 52.4, 4.8, 66.2]
+    line [9.1, 62.1, 5.7, 76.3]
+```
+
+*(bars: p50, line: p95)*
+
+| Step | p50 | p95 | Source |
 |---|---|---|---|
-| symbol lookup, found | 0.17 µs | 0.28 µs | `cargo bench -p indexer` |
-| symbol lookup, not found + nearest candidates | 156 µs | 170 µs | 〃 |
-| line check (reads the file) | 11 µs | 12 µs | 〃 |
-| 30-reference batch (10 invented) | 2.0 ms | 2.5 ms | 〃 |
-| extract references from a report | 20 µs | 22 µs | 〃 |
-| index load from disk cache | 12.8 ms | 15.7 ms | 〃 |
-| cold index build, curl | 1.1 s | n/a | 〃 |
-| CLI T0 / T1 / T2 per report (warm cache) | 10 / 56 / 5 ms | 14 / 73 / 6 ms | bench runner |
-| CLI total per report (warm cache) | 72 ms | 89 ms | 〃 |
-| cold clone of curl (blobless) | 95–129 s | n/a | separate, never mixed into tier latency |
+| symbol lookup, found | 0.24 µs | n/a | `cargo bench -p indexer` |
+| symbol lookup, not found + nearest candidates | 238 µs | 260 µs | 〃 |
+| 30-reference batch (10 invented) | n/a | 2.5 ms | 〃 |
+| extract references from a report | ~25 µs | n/a | 〃 |
+| index load from disk cache | 18 ms | n/a | 〃 |
+| cold index build, curl | 1.1–1.6 s | n/a | 〃 |
+| CLI T0 / T1 / T2 per report | 8 / 52 / 5 ms | 9 / 62 / 6 ms | bench runner |
+| CLI total per report | 66 ms | 76 ms | 〃 |
+| throughput, 2 workers | 15.4 reports/s | n/a | 〃 |
+| sandbox start, no-op container | 418 ms | 2.1 s | `RG_SANDBOX_BENCH` (target 300 ms, not met) |
+| cold clone of curl (blobless) | 95–129 s | n/a | measured separately, never mixed into tier latency |
 
-The CLI spawns a fresh engine per report. T1 therefore includes loading the index from disk (13–40 ms)
-and gRPC connection setup; resolving the references themselves takes about 2 ms. A long-running
-engine (M4) removes the per-process load.
+T1 dominates because the CLI starts a fresh engine for every report: it loads the index from disk and
+sets up a gRPC connection. Resolving the references themselves takes about 2 ms. A long-running engine
+(M4) removes that cost.
+
+---
+
+## What is built and what is missing
+
+| Area | State |
+|---|---|
+| T0 rules, simhash dedup | ✅ built, tested |
+| T1 tree-sitter index, reference resolution, on-disk cache | ✅ built, benchmarked |
+| T2 style model | ✅ `heuristic-v1` (hand-weighted). Trained ONNX model is M5. |
+| Fusion + TriageAgent + agent trace | ✅ built, tested |
+| Repo cache (mirror + worktree, SSRF guard, branch-reachable commits only) | ✅ built, reviewed |
+| `llm-router` + T3 | ⚠️ built and tested with mocks only; **never run against a live model** |
+| Sandbox runtime (hardened Docker, sanitizer parser) | ⚠️ built and smoke-tested; start p95 2.1 s; no warm pool yet |
+| T4 in the pipeline (build project with ASan, run PoC) | ❌ not wired; the tool is registered but disabled |
+| ReproAgent, CriticAgent | ❌ designed only |
+| Benchmark of 40+ reports | ❌ 17 today |
+| Trained ML classifier (`ml/`) | ❌ M5; `ml/` holds only the plan |
+| GitHub App, intake, notifier, `docker compose up` | ❌ M4 |
+| gVisor / Firecracker runtimes | ❌ later |
+
+### Roadmap
+
+| Milestone | Scope | State |
+|---|---|---|
+| M1 | `reprogate triage` runs T0 to T2 locally → JSON verdict + latency | ✅ done |
+| M2 | Sandbox reproduces ≥ 3 real disclosed C bugs (ASan); T3 live | 🚧 in progress |
+| M3 | Benchmark ≥ 40 labeled reports; CriticAgent | planned |
+| M4 | GitHub App comments on a private vulnerability report; full stack via `docker compose up` | planned |
+| M5 | Small slop classifier trained and served; with/without-LLM comparison | planned |
+
+---
+
+## Architecture
+
+Go runs the services and the CLI. Rust runs the hot path (extraction, indexing, classification).
+They talk over gRPC on a Unix socket, with `proto/` as the contract.
+
+```mermaid
+flowchart TB
+    subgraph go["Go"]
+        CLI["cmd/reprogate<br/>CLI"]
+        TA["pkg/triage<br/>TriageAgent"]
+        AG["pkg/agent<br/>goal / planner / budget / trace"]
+        RC["services/repo-cache<br/>mirror + worktree, SSRF guard"]
+        LR["services/llm-router<br/>fallback chain, budget, cache"]
+        SB["services/sandbox<br/>hardened docker, sanitizer parser"]
+        VD["services/verdict<br/>fusion"]
+    end
+    subgraph rust["Rust engine (one process)"]
+        EX["extractor<br/>refs, rules, simhash"]
+        IX["indexer<br/>tree-sitter, name search, cache"]
+        CL["classifier<br/>heuristic-v1 (ONNX later)"]
+    end
+    CLI --> TA --> AG
+    TA --> RC & LR & SB & VD
+    TA <-->|gRPC over UDS| EX & IX & CL
+    RC --> GH[("git hosts<br/>https / ssh only")]
+    LR --> LLM[("Ollama · vLLM ·<br/>OpenAI-compatible · Anthropic")]
+    SB --> DK[("docker<br/>--network none")]
+```
+
+More detail: [docs/architecture.md](docs/architecture.md) and
+[docs/agents/product-agents.md](docs/agents/product-agents.md).
+
+---
+
+## Security model
+
+Report text and PoCs are hostile input. The main rules:
+
+- **No tool-using agent sees raw report text.** T3 has no tools. The report is wrapped in random-nonce
+  delimiters, stripped of control and bidi characters, and capped at 16 KiB. Instructions aimed at the
+  model become a (weak) slop signal.
+- **The sandbox has nothing to steal:** no network, no secrets, read-only root, `nobody` user, all
+  capabilities dropped, pid/memory/CPU limits, killed on timeout.
+- **Repository fetches are constrained:** https/ssh only, no private IPs, and only commits reachable
+  from a branch of the named repository. This blocks commits pushed to a fork but served under the
+  upstream name.
+- **The index never follows symlinks or leaves the worktree.** Name search has work budgets so a
+  malicious repository cannot burn CPU.
+
+An adversarial review found and fixed 9 issues before the first push. Open risks, such as DNS rebinding
+and the missing repository size cap, are tracked in [docs/threat-model.md](docs/threat-model.md).
+
+---
+
+## Quickstart
+
+Requirements: Go ≥ 1.27, Rust (edition 2024), `protoc`, `git`, and Docker for the sandbox.
+
+```sh
+source scripts/env.sh       # build caches go to ~/.cache/claude-build/reprogate
+make build                  # Rust engine (release) + Go CLI into ./bin
+make m1-demo                # synthetic slop report vs curl 8.11.0 → JSON verdict + evidence
+./bin/reprogate triage report.md \
+    --repo https://github.com/curl/curl --commit <sha> --pretty
+```
+
+Optional T3 (LLM opinion): copy `deploy/llm.example.yaml`, point it at your Ollama or API endpoint
+(API keys come from environment variables), and add `--llm-config your.yaml`.
+
+Run the tests and benchmarks:
+
+```sh
+make test                   # cargo test + clippy, go test -race + vet
+make bench                  # cargo bench for indexer and extractor
+make bench-run              # full benchmark → bench/out/<date>.md
+```
+
+---
+
+## Repository layout
+
+```text
+proto/          protobuf contracts (buf); generated Go code in gen/go
+crates/         Rust: common, extractor, indexer, classifier, engine
+pkg/agent       goal-driven agent runtime (goal, planner, budget, trace)
+pkg/triage      TriageAgent and the T0 to T4 tools
+services/       Go: repo-cache, llm-router, sandbox, verdict (gateway/intake/notifier in M4)
+cmd/reprogate   CLI
+bench/          labeled dataset + runner
+ml/             training plan for the M5 classifier (Python, not built yet)
+deploy/         sandbox image, example LLM config, docker-compose skeleton
+docs/           architecture, threat model, agent goals and status
+tests/          adversarial suite (prompt injection, hostile repositories)
+```
+
+---
 
 ## License
 
