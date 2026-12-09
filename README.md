@@ -330,7 +330,8 @@ xychart-beta
 | CLI T0 / T1 / T2 per report | 8 / 52 / 5 ms | 9 / 62 / 6 ms | bench runner |
 | CLI total per report | 66 ms | 76 ms | 〃 |
 | throughput, 2 workers | 15.4 reports/s | n/a | 〃 |
-| sandbox start, no-op container | 418 ms | 2.1 s | `RG_SANDBOX_BENCH` (target 300 ms, not met) |
+| sandbox run, cold (create + start + exec) | 538 ms | 855 ms | `RG_SANDBOX_BENCH`, 2026-12-09, load ~4 |
+| sandbox run, warm pool (exec into a ready container) | 144–171 ms | 177–227 ms | 〃, 3 runs of n=20; target 300 ms ✅ |
 | cold clone of curl (blobless) | 95–129 s | n/a | measured separately, never mixed into tier latency |
 
 T1 dominates because the CLI starts a fresh engine for every report: it loads the index from disk and
@@ -349,7 +350,7 @@ sets up a gRPC connection. Resolving the references themselves takes about 2 ms.
 | Fusion + TriageAgent + agent trace | ✅ built, tested |
 | Repo cache (mirror + worktree, SSRF guard, branch-reachable commits only) | ✅ built, reviewed |
 | `llm-router` + T3 | ⚠️ built and tested with mocks only; **never run against a live model** |
-| Sandbox runtime (hardened Docker, sanitizer parser) | ⚠️ built and smoke-tested; start p95 2.1 s; no warm pool yet |
+| Sandbox runtime (hardened Docker, sanitizer parser, single-use warm pool) | ✅ built and smoke-tested; pooled run p95 ≤ 227 ms |
 | T4 in the pipeline (build project with ASan, run PoC) | ❌ not wired; the tool is registered but disabled |
 | ReproAgent, CriticAgent | ❌ designed only |
 | Benchmark of 40+ reports | ✅ 88 (curl only), with train/dev/test splits |
@@ -411,7 +412,8 @@ Report text and PoCs are hostile input. The main rules:
   delimiters, stripped of control and bidi characters, and capped at 16 KiB. Instructions aimed at the
   model become a (weak) slop signal.
 - **The sandbox has nothing to steal:** no network, no secrets, read-only root, `nobody` user, all
-  capabilities dropped, pid/memory/CPU limits, killed on timeout.
+  capabilities dropped, pid/memory/CPU limits, killed on timeout. Warm-pool containers are single-use:
+  each is destroyed after one run, so nothing carries over between reports.
 - **Repository fetches are constrained:** https/ssh only, no private IPs, and only commits reachable
   from a branch of the named repository. This blocks commits pushed to a fork but served under the
   upstream name.

@@ -40,6 +40,9 @@ type Spec struct {
 	Env     map[string]string // only what the build/PoC needs; never secrets
 	Limits  Limits
 	Label   string // for logs and container names, [a-z0-9-] only
+	// Files are written under /work before the command runs. Only a Pool
+	// supports them (the cold path has no private writable directory).
+	Files map[string][]byte
 }
 
 // Result is what happened.

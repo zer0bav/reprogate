@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -226,4 +227,113 @@ func TestDockerStartLatency(t *testing.T) {
 		}
 	}
 	t.Logf("docker no-op run (n=%d): p50 %v p95 %v max %v", len(ds), ds[len(ds)/2], ds[len(ds)*95/100], ds[len(ds)-1])
+}
+
+func TestPoolRefusesUnsafeConfig(t *testing.T) {
+	d := &Docker{}
+	root := t.TempDir()
+	cases := []PoolConfig{
+		{Image: "debian:bookworm-slim", Root: "relative"},
+		{Image: "debian:bookworm-slim", Root: root, Mounts: []Mount{{Host: "/srv/x", Container: "/src", Writable: true}}},
+		{Image: "debian:bookworm-slim", Root: root, Mounts: []Mount{{Host: "/srv/x", Container: "/work/x"}}},
+		{Image: "Bad Image", Root: root},
+	}
+	for i, c := range cases {
+		if p, err := NewPool(d, c); err == nil {
+			p.Close()
+			t.Errorf("case %d: accepted %+v", i, c)
+		}
+	}
+}
+
+func TestPoolFileNames(t *testing.T) {
+	for _, bad := range []string{"/etc/passwd", "../x", "a/../../x", "", "a\\b", "./a", "a//b"} {
+		if err := checkFiles(map[string][]byte{bad: nil}); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	if err := checkFiles(map[string][]byte{"poc.c": []byte("x"), "in/data.bin": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkFiles(map[string][]byte{"big": make([]byte, MaxFilesBytes+1)}); err == nil {
+		t.Error("accepted oversized files")
+	}
+	if _, err := (&Docker{}).Run(context.Background(), Spec{Image: "x", Cmd: []string{"true"}, Files: map[string][]byte{"a": nil}}); err == nil {
+		t.Error("cold path accepted Files")
+	}
+}
+
+// TestPoolSmoke needs docker and an image with sh, sleep and find:
+// RG_SANDBOX_IMAGE=debian:bookworm-slim (or reprogate/sandbox:dev).
+func TestPoolSmoke(t *testing.T) {
+	img := os.Getenv("RG_SANDBOX_IMAGE")
+	if img == "" {
+		t.Skip("set RG_SANDBOX_IMAGE to run the pool smoke test")
+	}
+	p, err := NewPool(&Docker{}, PoolConfig{Image: img, Size: 1, Root: filepath.Join(t.TempDir(), "pool"),
+		Limits: Limits{MemoryMB: 256, CPUs: 1, Pids: 64, TmpMB: 16}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		p.Close()
+		out, _ := exec.Command("docker", "ps", "-aq", "--filter", "name=rg-pool-").Output()
+		if strings.TrimSpace(string(out)) != "" {
+			t.Errorf("leftover pool containers: %s", out)
+		}
+	}()
+	ctx := context.Background()
+
+	// Files are visible, the user is nobody, there is no network, writes stay private.
+	r, err := p.Run(ctx, Spec{Cmd: []string{"sh", "-c", "cat in.txt; id -u; ls /sys/class/net; echo secret > mine.txt"},
+		Files: map[string][]byte{"in.txt": []byte("hello\n")}, Env: map[string]string{"X": "1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ExitCode != 0 || !strings.Contains(r.Stdout, "hello") || !strings.Contains(r.Stdout, "65534") {
+		t.Fatalf("unexpected result %+v stdout=%q stderr=%q", r, r.Stdout, r.Stderr)
+	}
+	if strings.Contains(r.Stdout, "eth0") {
+		t.Fatalf("network interface present: %q", r.Stdout)
+	}
+	// The next run gets a fresh container: nothing from the previous run.
+	r, err = p.Run(ctx, Spec{Cmd: []string{"sh", "-c", "ls -A /work; test ! -e /work/mine.txt"}})
+	if err != nil || r.ExitCode != 0 {
+		t.Fatalf("state leaked between runs: %+v %v stdout=%q", r, err, r.Stdout)
+	}
+	// Exit codes and timeouts.
+	r, _ = p.Run(ctx, Spec{Cmd: []string{"sh", "-c", "exit 7"}})
+	if r.ExitCode != 7 {
+		t.Fatalf("exit code %d, want 7", r.ExitCode)
+	}
+	r, _ = p.Run(ctx, Spec{Cmd: []string{"sleep", "30"}, Limits: Limits{Wall: 500 * time.Millisecond}})
+	if !r.TimedOut || r.Duration > 10*time.Second {
+		t.Fatalf("timeout not enforced: %+v", r)
+	}
+}
+
+func TestPoolStartLatency(t *testing.T) {
+	img := os.Getenv("RG_SANDBOX_IMAGE")
+	if img == "" || os.Getenv("RG_SANDBOX_BENCH") == "" {
+		t.Skip("set RG_SANDBOX_IMAGE and RG_SANDBOX_BENCH=1")
+	}
+	p, err := NewPool(&Docker{}, PoolConfig{Image: img, Size: 2, Root: filepath.Join(t.TempDir(), "pool")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	var ds []time.Duration
+	for i := 0; i < 20; i++ {
+		// Steady state: wait until the pool has refilled, as a server between reports would.
+		for w := 0; p.Ready() < 2 && w < 200; w++ {
+			time.Sleep(50 * time.Millisecond)
+		}
+		start := time.Now()
+		if _, err := p.Run(context.Background(), Spec{Label: "lat", Cmd: []string{"true"}}); err != nil {
+			t.Fatal(err)
+		}
+		ds = append(ds, time.Since(start))
+	}
+	sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+	t.Logf("pooled no-op run (n=%d): p50 %v p95 %v max %v", len(ds), ds[len(ds)/2], ds[len(ds)*95/100], ds[len(ds)-1])
 }

@@ -163,6 +163,9 @@ func (d *Docker) Run(ctx context.Context, s Spec) (Result, error) {
 	if bin == "" {
 		bin = "docker"
 	}
+	if len(s.Files) > 0 {
+		return Result{}, fmt.Errorf("%w: Files need a Pool", ErrUnsafeSpec)
+	}
 	name := randName(s.Label)
 	args, err := d.args(s, name)
 	if err != nil {
