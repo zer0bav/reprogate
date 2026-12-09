@@ -460,8 +460,45 @@ pub fn extract(title: &str, body: &str) -> Extraction {
     //    claims about the project, and counting them as "missing" flags
     //    genuine reports (bench: a valid CVE report citing its exploit.c).
     out.references
-        .retain(|r| !is_reporter_artifact(r, body) && !is_system_header(r));
+        .retain(|r| !is_reporter_artifact(r, body) && !is_system_header(r) && !is_env_var(r, body));
     out
+}
+
+/// An ALL_CAPS symbol the report uses as a shell environment variable
+/// (`export LD_LIBRARY_PATH=...`, `$PATH`, `${CC}`): not a claim about the
+/// project's code (bench: a valid CVE report's build instructions).
+fn is_env_var(r: &Reference, body: &str) -> bool {
+    let name = r.normalized.as_str();
+    if r.kind != RefKind::Symbol
+        || name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        || !name.as_bytes()[0].is_ascii_uppercase()
+    {
+        return false;
+    }
+    let bytes = body.as_bytes();
+    let mut from = 0;
+    while let Some(i) = body[from..].find(name) {
+        let start = from + i;
+        let end = start + name.len();
+        from = end;
+        let prev = if start > 0 { bytes[start - 1] } else { b'\n' };
+        let next = bytes.get(end).copied().unwrap_or(b' ');
+        if prev.is_ascii_alphanumeric() || prev == b'_' || next.is_ascii_alphanumeric() || next == b'_' {
+            continue;
+        }
+        // `$NAME` or `${NAME}`
+        if prev == b'$' || (prev == b'{' && start >= 2 && bytes[start - 2] == b'$') {
+            return true;
+        }
+        // `NAME=value` at line start or after whitespace/export (shell assignment, no spaces)
+        if next == b'=' && bytes.get(end + 1) != Some(&b'=') && matches!(prev, b'\n' | b' ' | b'\t' | b'`') {
+            return true;
+        }
+    }
+    false
 }
 
 /// libc / POSIX / OS headers: never part of the project tree.
@@ -775,5 +812,29 @@ mod tests {
         assert_eq!(normalize_path("a/lib/url.c"), "lib/url.c");
         assert_eq!(normalize_path("/home/u/curl/lib/url.c"), "lib/url.c");
         assert_eq!(normalize_path("../../etc/passwd.c"), "../../etc/passwd.c"); // indexer rejects
+    }
+}
+
+#[cfg(test)]
+mod env_var_tests {
+    use super::*;
+
+    fn syms(x: &Extraction) -> Vec<String> {
+        x.references
+            .iter()
+            .filter(|r| r.kind == RefKind::Symbol)
+            .map(|r| r.normalized.clone())
+            .collect()
+    }
+
+    #[test]
+    fn shell_env_vars_are_not_symbols() {
+        let body = "Build with:\n```\nexport LD_LIBRARY_PATH=/usr/local/lib\nCC=clang ./configure\n```\n\
+            Use `LD_LIBRARY_PATH` and `CC`. The enum value `CURL_SSL_PEER_DNS` in `Curl_ssl_peer_init()`:\n\
+            ```c\n  CURL_SSL_PEER_DNS,\n  if(x == CURL_SSL_PEER_DNS) {}\n```\n";
+        let s = syms(&extract("t", body));
+        assert!(!s.iter().any(|n| n == "LD_LIBRARY_PATH"), "{s:?}");
+        assert!(s.iter().any(|n| n == "CURL_SSL_PEER_DNS"), "{s:?}");
+        assert!(s.iter().any(|n| n == "Curl_ssl_peer_init"), "{s:?}");
     }
 }

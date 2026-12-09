@@ -96,6 +96,10 @@ func (f Fuser) Explain(sigs []agent.Signal) Result {
 
 	score := f.Cfg.Prior
 	var fabricated float64 // fraction of checkable references missing or wrong
+	// checked: some evidence about the claim itself (source grounding, model
+	// assessment or sandbox). Text style and "no code cited" alone never make
+	// a report slop: short behavioral reports of real bugs often cite no code.
+	checked := false
 	contribs := make([]Contribution, 0, len(sigs))
 	for _, s := range sigs {
 		lo := clamp(s.Value, -1, 1) * s.Weight
@@ -104,6 +108,9 @@ func (f Fuser) Explain(sigs []agent.Signal) Result {
 		}
 		score += lo
 		contribs = append(contribs, Contribution{Name: s.Name, LogOdds: lo})
+		if strings.HasPrefix(s.Name, PrefixT1) || strings.HasPrefix(s.Name, PrefixT3) || strings.HasPrefix(s.Name, PrefixT4) {
+			checked = true
+		}
 		if s.Value < 0 && strings.HasPrefix(s.Name, PrefixT1) {
 			fabricated += -clamp(s.Value, -1, 0)
 		}
@@ -126,6 +133,8 @@ func (f Fuser) Explain(sigs []agent.Signal) Result {
 	case p >= 0.5:
 		// Without a sandbox reproduction the best a real-looking report gets is plausible.
 		res.Kind = Plausible
+	case !checked:
+		res.Kind = NeedsHuman
 	case fabricated >= f.Cfg.MinFabricated:
 		res.Kind = Hallucinated
 	default:

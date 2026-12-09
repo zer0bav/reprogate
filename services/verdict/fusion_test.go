@@ -86,3 +86,17 @@ func TestSummaryMentionsHumanAndTopSignal(t *testing.T) {
 		}
 	}
 }
+
+// A real bug report that cites no code and reads like a template must not be
+// called slop: nothing about the claim itself was checked.
+func TestNoClaimEvidenceNeverSlop(t *testing.T) {
+	f := New(DefaultConfig)
+	r := f.Explain([]agent.Signal{sig("t0.no_code_references", -1, 0.8), sig("t2.slop_probability", -1, 1.5), sig("t0.hedged_impact", -1, 0.4)})
+	if r.Kind != NeedsHuman {
+		t.Fatalf("got %s (conf %.2f), want needs_human", r.Kind, r.Confidence)
+	}
+	r = f.Explain([]agent.Signal{sig("t0.no_code_references", -1, 0.8), sig("t2.slop_probability", -1, 1.5), sig("t3.llm_assessment", -0.9, 2)})
+	if r.Kind != Unfounded {
+		t.Fatalf("with a model assessment: got %s, want unfounded", r.Kind)
+	}
+}
