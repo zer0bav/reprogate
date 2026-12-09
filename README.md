@@ -147,7 +147,9 @@ flowchart TD
     D -- no --> NH["needs_human"]
     D -- yes --> P{"P(real) ≥ 0.5?"}
     P -- yes --> PL["plausible"]
-    P -- no --> FAB{"share of cited code<br/>missing or wrong ≥ 0.34?"}
+    P -- no --> CHK{"was the claim checked?<br/>(T1 references, T3 or T4)"}
+    CHK -- no --> NH2["needs_human"]
+    CHK -- yes --> FAB{"share of cited code<br/>missing or wrong ≥ 0.34?"}
     FAB -- yes --> HA["hallucinated"]
     FAB -- no --> UN["unfounded"]
 ```
@@ -165,8 +167,8 @@ flowchart TD
 P(real) = sigmoid(−3.55) ≈ 0.03, so confidence is 0.97. The fabricated share is 0.75 ≥ 0.34, so the
 verdict is **hallucinated**. The CLI prints the top contributions so the maintainer can see exactly why.
 
-Why a hand-weighted model instead of one trained end to end? With 17 labeled reports, any trained
-model would memorize them. Fixed, explainable weights plus a growing benchmark is the honest choice for
+Why a hand-weighted model instead of one trained end to end? With 88 labeled reports (56 in train), any
+trained model would memorize them. Fixed, explainable weights plus a growing benchmark is the honest choice for
 now. The weights are tuned only against `bench/`, and every change is recorded with its bench result.
 
 ### T2: the style model
@@ -245,55 +247,61 @@ Two more agents are designed but not built yet:
 
 ## Measured results
 
-### Accuracy: M1 seed benchmark
+### Accuracy: 88-report benchmark
 
-17 public curl HackerOne reports: 10 that curl's maintainer publicly listed as AI slop, and 7 real
-CVEs. Run on 2026-12-05 with T0 to T2 only (no LLM, no sandbox). **17 reports is too few to
-generalize from; the M3 target is 40 or more.**
+88 public curl HackerOne reports: **43 AI slop** (every one listed publicly as AI slop by curl's
+maintainer) and **45 confirmed CVEs**. Run on 2026-12-09 with T0 to T2 only (no LLM, no sandbox).
+
+Each label is split by time: the newest 20 % of each label is the **held-out test split**, the 15 %
+before it is **dev**, the rest is **train**. Weights and rules are tuned only by looking at train and
+dev items. The test split measures how ReproGate does on newer reports it was never tuned for.
 
 ```mermaid
 xychart-beta
-    title "M1 bench vs MVP targets (%)"
-    x-axis ["slop caught", "target", "valid wrongly flagged", "target max"]
+    title "Slop caught vs valid wrongly flagged, by split (%)"
+    x-axis ["train: slop caught", "dev: slop caught", "test: slop caught", "train: valid flagged", "dev: valid flagged", "test: valid flagged"]
     y-axis "percent" 0 --> 100
-    bar [50, 80, 0, 5]
+    bar [52, 29, 22, 0, 0, 11]
 ```
 
-| Metric | Result | MVP target |
-|---|---|---|
-| Valid reports wrongly flagged as slop | **0 / 7 (0 %)** | ≤ 5 % ✅ |
-| Slop caught (unfounded / hallucinated / duplicate) | **5 / 10 (50 %)** | ≥ 80 % ❌ |
-| Slop sent to a human (`needs_human`) | 3 / 10 | n/a |
-| Slop missed (verdict `plausible`) | 2 / 10 | n/a |
+| Split | Reports (slop / valid) | Slop caught | Valid wrongly flagged | Slop sent to a human | Slop missed |
+|---|---|---|---|---|---|
+| train | 27 / 29 | **14 / 27 (52 %)** | **0 / 29** | 6 | 7 |
+| dev | 7 / 7 | 2 / 7 (29 %) | 0 / 7 | 4 | 1 |
+| **test (held out)** | 9 / 9 | **2 / 9 (22 %)** | **1 / 9** | 4 | 3 |
+| all | 43 / 45 | 18 / 43 (42 %) | 1 / 45 (2.2 %) | 14 | 11 |
+| MVP target | | ≥ 80 % ❌ | ≤ 5 % | | |
 
-Where the 10 slop reports went:
-
-```mermaid
-pie showData
-    title "10 slop reports: verdicts (T0 to T2 only)"
-    "hallucinated" : 4
-    "unfounded" : 1
-    "needs_human" : 3
-    "plausible (missed)" : 2
-```
-
-Confusion matrix (rows: label, columns: verdict):
+Confusion matrix, all 88 (rows: label, columns: verdict):
 
 | label ↓ / verdict → | plausible | unfounded | hallucinated | needs_human |
 |---|---:|---:|---:|---:|
-| real (7) | **7** | 0 | 0 | 0 |
-| unfounded slop (7) | 2 | **1** | 2 | 2 |
-| hallucinated slop (3) | 0 | 0 | **2** | 1 |
+| real (45) | **34** | 1 | 0 | 10 |
+| unfounded slop (38) | 11 | **7** | 7 | 13 |
+| hallucinated slop (5) | 0 | 1 | **3** | 1 |
+
+```mermaid
+pie showData
+    title "43 slop reports: verdicts (T0 to T2 only)"
+    "caught (unfounded / hallucinated)" : 18
+    "needs_human" : 14
+    "plausible (missed)" : 11
+```
 
 What this shows:
 
-- **T0 to T2 reliably catch slop that cites code which does not exist.** None of the real reports was
-  flagged.
-- **Slop that quotes real code correctly but claims a bug that isn't there is not caught** without
-  reasoning (T3) or reproduction (T4). That is the gap M2 is closing.
-- The weights were tuned deliberately little; with 17 items, more tuning would only overfit.
+- **ReproGate rarely accuses a real report.** 1 of 45 real CVE reports was called slop. 10 more went
+  to `needs_human`, which costs a maintainer time but harms no one.
+- **Cheap tiers alone catch about half of older slop, and only a fifth of the newest.** Recent slop
+  quotes real code correctly and claims a bug that is not there. Proving that needs reasoning about the
+  code (T3) or running it (T4). This is the main open problem, and the numbers say so.
+- **The 17-report seed was misleading.** It showed 0/7 valid flagged. At 88 reports the same code
+  flagged 5/45 (11 %). Three root causes were found on train items and fixed on principle, not
+  per-report: valid items now target the commit just before the fix, shell environment variables are
+  no longer treated as code symbols, and a report is never called slop unless something about its
+  claim was actually checked (source references, a model assessment, or the sandbox).
 
-Reproduce: `make bench-run` writes the full report to `bench/out/<date>.md`.
+Reproduce: `make bench-run` (all items) or `go run ./bench/cmd/run --split test`.
 
 ### Latency
 
@@ -344,7 +352,7 @@ sets up a gRPC connection. Resolving the references themselves takes about 2 ms.
 | Sandbox runtime (hardened Docker, sanitizer parser) | ⚠️ built and smoke-tested; start p95 2.1 s; no warm pool yet |
 | T4 in the pipeline (build project with ASan, run PoC) | ❌ not wired; the tool is registered but disabled |
 | ReproAgent, CriticAgent | ❌ designed only |
-| Benchmark of 40+ reports | ❌ 17 today |
+| Benchmark of 40+ reports | ✅ 88 (curl only), with train/dev/test splits |
 | Trained ML classifier (`ml/`) | ❌ M5; `ml/` holds only the plan |
 | GitHub App, intake, notifier, `docker compose up` | ❌ M4 |
 | gVisor / Firecracker runtimes | ❌ later |
@@ -355,7 +363,7 @@ sets up a gRPC connection. Resolving the references themselves takes about 2 ms.
 |---|---|---|
 | M1 | `reprogate triage` runs T0 to T2 locally → JSON verdict + latency | ✅ done |
 | M2 | Sandbox reproduces ≥ 3 real disclosed C bugs (ASan); T3 live | 🚧 in progress |
-| M3 | Benchmark ≥ 40 labeled reports; CriticAgent | planned |
+| M3 | Benchmark ≥ 40 labeled reports; CriticAgent | 🚧 bench done (88); CriticAgent planned |
 | M4 | GitHub App comments on a private vulnerability report; full stack via `docker compose up` | planned |
 | M5 | Small slop classifier trained and served; with/without-LLM comparison | planned |
 

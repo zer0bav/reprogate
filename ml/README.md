@@ -7,9 +7,9 @@
 
 ## Why not train now
 
-The benchmark has 17 labeled reports. Any model trained on that would memorize it, and the benchmark
-could no longer measure it honestly. Training starts when `bench/` has a few hundred labeled reports,
-with a held-out split that is never used for tuning.
+The benchmark has 88 labeled reports (56 train, 14 dev, 18 held-out test), all from one project. Any model trained on that would memorize it, and the benchmark
+could no longer measure it honestly. Training starts when `bench/` has a few hundred labeled reports from several projects. The
+`split` field in each item already marks the held-out test set, which is never used for tuning.
 
 ## Plan
 
